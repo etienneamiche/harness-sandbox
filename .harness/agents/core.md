@@ -16,7 +16,7 @@ La session principale (Opus) orchestre. Elle confie le travail aux subagents, ch
 | Résumer l'architecture existante | `cartographer` | Haiku |
 | Appliquer les migrations SQL en local et régénérer le code EF | `db-ops` | Haiku |
 | Concevoir : spécification, architecture, roadmap | `architect` | Opus |
-| Revue complète avant fusion, audit | `auditor` | Opus |
+| Revue avant fusion (complète, doc ou suivi), audit | `auditor` | Opus |
 
 - **Ne jamais passer de paramètre `model`** à un subagent : il écraserait le modèle imposé. Le hook `model-guard` le refuse.
 - Les agents génériques (`general-purpose`, `Explore`…) ne sont pas autorisés : utiliser ceux du tableau.
@@ -37,7 +37,7 @@ La session principale (Opus) orchestre. Elle confie le travail aux subagents, ch
 ## Revue
 
 - Pendant le développement : `/review` fait relire le travail en cours par `reviewer`, autant de fois que nécessaire, puis trie ses constats.
-- **Avant toute fusion : `/audit-pr`**, une revue complète de la PR par `auditor`. La fusion passe par `.harness/tools/merge-pr.ps1` (via `git-ops`), qui refuse sans verdict `approve` sur le dernier commit de la PR, et ne fusionne que ce commit-là.
+- **Avant toute fusion : `/audit-pr`**, une revue de la PR par `auditor`, proportionnée au risque (complète, doc ou suivi). La fusion passe par `.harness/tools/merge-pr.ps1` (via `git-ops`), qui refuse sans verdict `approve` sur le dernier commit de la PR, et ne fusionne que ce commit-là.
 
 ## Secrets
 

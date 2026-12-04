@@ -1,12 +1,15 @@
 ---
 name: audit-pr
-description: Revue complète d'une PR avant sa fusion, confiée au subagent auditor, qui publie son verdict (approve ou changes) en commentaire sur la PR. À utiliser dès qu'il est question de fusionner une PR ou de la valider — « audite la PR », « revue avant fusion », « on peut merger ? », « la PR est prête » —, quand merge-pr.ps1 refuse faute de revue ou parce que la PR a reçu des commits depuis, après des corrections faites suite à une revue auditor, et aussi pour une revue à blanc ou un essai sans publier. Aucune PR ne se fusionne sans ce skill.
-argument-hint: "[n° de PR] [essai]"
+description: Revue d'une PR avant sa fusion (complète, de doc ou de suivi selon la PR), confiée au subagent auditor, qui publie son verdict (approve ou changes) en commentaire sur la PR. À utiliser dès qu'il est question de fusionner une PR ou de la valider — « audite la PR », « revue avant fusion », « on peut merger ? », « la PR est prête » —, quand merge-pr.ps1 refuse faute de revue ou parce que la PR a reçu des commits depuis, après des corrections faites suite à une revue auditor, et aussi pour une revue à blanc ou un essai sans publier. Aucune PR ne se fusionne sans ce skill.
+argument-hint: "[n° de PR] [essai] [complète]"
+model: sonnet
 ---
 
 # /audit-pr
 
 Une PR ne se fusionne que par `.harness/tools/merge-pr.ps1`, et ce script exige un verdict `approve` de `auditor` posé sur **le dernier commit** de la PR. Ce skill produit ce verdict : la session principale prépare le terrain, `auditor` (Opus) fait la revue et publie le commentaire, puis la session principale rend compte et propose la suite.
+
+Ce skill tourne en Sonnet (`model: sonnet`) : la préparation ne fait que lire l'état de la PR et transmettre, et la revue elle-même reste en Opus, dans `auditor`.
 
 La session principale ne fait pas la revue elle-même et n'écrit jamais le marqueur `<!-- auditor: … -->` : le hook `git-guard` le refuse à tout autre agent qu'`auditor`, parce qu'un agent qui l'écrirait s'auto-approuverait.
 
@@ -20,15 +23,22 @@ La session principale ne fait pas la revue elle-même et n'écrit jamais le marq
 
 **Mode essai** : si l'utilisateur demande un essai, une revue « à blanc » ou « sans publier », `auditor` écrit le commentaire dans un fichier et ne publie rien. Le verdict n'a alors aucune valeur pour `merge-pr.ps1` : le dire dans le compte rendu.
 
-## 2. Premier passage ou revue après corrections
+## 2. Passage et portée de la revue
 
 Chercher dans les `comments` lus à l'étape 1 les marqueurs de revue (`auditor: sha=<sha> verdict=<v>`, dans un commentaire HTML) écrits par le compte courant (`gh api user --jq .login`). Les marqueurs d'un autre compte ne comptent pas : les dépôts sont publics. Les lire dans ce JSON, sans relancer de commande : **ne jamais écrire l'ouverture du commentaire HTML suivie de `auditor:` dans une commande `gh`**, même en lecture (un filtre `--jq`, par exemple) : `git-guard` la refuse hors `auditor`. Pour filtrer, chercher `auditor: sha=`.
 
 - **Aucun marqueur** : premier passage, sur la PR entière.
-- **Un marqueur sur le SHA de tête** : la revue est déjà à jour. Rappeler son verdict, et ne relancer que si l'utilisateur le demande, par exemple après une correction faite hors du code (issue liée, description de la PR). On relance alors comme une revue après corrections, sur le même SHA, en transmettant la revue précédente à `auditor` : il vérifie d'abord que ses constats sont corrigés.
-- **Un marqueur sur un SHA plus ancien** : revue après corrections. On transmet à `auditor` le SHA déjà revu et le texte de la dernière revue. C'est dans les corrections qu'on trouve le plus de régressions : elles se vérifient en priorité, puis la PR entière est réévaluée.
+- **Un marqueur sur le SHA de tête** : la revue est déjà à jour. Rappeler son verdict, et ne relancer que si l'utilisateur le demande, par exemple après une correction faite hors du code (issue liée, description de la PR). On relance alors un passage de suivi, sur le même SHA.
+- **Un marqueur sur un SHA plus ancien** : passage de suivi. On transmet à `auditor` le SHA déjà revu et le texte de la dernière revue.
 
 Le numéro de passage est le nombre de marqueurs du compte courant, plus un.
+
+La **portée** dit ce qu'`auditor` lit et exécute (le guide de revue la détaille, section *Portée*). Le coût d'une revue complète ne dépend pas de la taille de la PR : la portée la proportionne au risque.
+
+- **suivi** : dès qu'une revue précédente existe. `auditor` vérifie chaque constat de cette revue et cherche les régressions dans le diff depuis le commit revu, sans refaire la revue entière. Il repasse de lui-même en revue complète si ce diff dépasse les corrections demandées.
+  Exception : si aucune revue précédente n'était complète et que le diff depuis le commit revu contient un fichier hors du périmètre doc ci-dessous, la portée est **complète** : aucune revue n'a encore lu de code. La portée d'une revue se lit dans le titre de son commentaire ; un titre sans portée vient d'une revue complète, antérieure aux portées. Les fichiers se listent sans dépendre de la copie locale, pas encore à jour à cette étape : `gh api repos/<owner>/<repo>/compare/<sha revu>...<headRefOid> --jq '.files[].filename'`.
+- **doc** : premier passage d'une PR dont tous les fichiers sont du Markdown (`gh pr diff <n> --name-only`), hors `.claude/`, `.harness/` et `template/`, et hors `AGENTS.md` et `CLAUDE.md`, qui règlent le travail des agents. La revue porte sur le diff et les fichiers qu'il cite, sans tests ni doctor.
+- **complète** : tous les autres premiers passages, et toute revue quand l'utilisateur la demande complète (argument `complète`).
 
 ## 3. Préparer la copie locale
 
@@ -46,9 +56,10 @@ Appeler le subagent `auditor`, **sans paramètre `model`** (le hook `model-guard
 Revue /audit-pr de la PR #<n> (<url>), passage n° <k>.
 - Commit à revoir : <headRefOid> (branche <head> → <base>). Copie locale : <à jour sur ce commit | non disponible, pourquoi>.
 - Issue liée : #<i> (ses critères d'acceptation font partie de la revue) | aucune.
-- Revue précédente : aucune | sur <sha>, verdict <v>. Son texte : <le commentaire précédent>.
+- Portée : complète | doc | suivi (et pourquoi, en une ligne).
+- Revue précédente : aucune | sur <sha>, verdict <v>. Son texte : <le commentaire précédent>. Portées de toutes les revues précédentes : <complète, doc, suivi…>.
 - Publication : gh pr comment <n> --body-file <fichier> | mode essai : écrire le commentaire dans <chemin>, ne rien publier.
-Suis le guide .claude/skills/audit-pr/references/review-guide.md (méthode, format, marqueur).
+Suis le guide .claude/skills/audit-pr/references/review-guide.md (portée, méthode, format, marqueur).
 Rends-moi : le verdict, le nombre de constats par gravité, et l'URL du commentaire (ou le chemin du fichier en mode essai).
 ```
 

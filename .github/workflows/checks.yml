@@ -4,12 +4,14 @@
 name: checks
 
 on:
+  push:
+    branches: [trial/app]
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   checks:
-    uses: etienneamiche/harness/.github/workflows/check-repo.yml@main
+    uses: etienneamiche/harness/.github/workflows/check-repo.yml@feature/130-package-updates
     permissions:
       contents: read

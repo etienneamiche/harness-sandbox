@@ -70,6 +70,12 @@ jobs:
                   "matchManagers": ["custom.regex"],
                   "matchDatasources": ["nuget"],
                   "rangeStrategy": "bump"
+                },
+                {
+                  "description": "the version field of a package.json.jinja, not a package",
+                  "matchManagers": ["custom.regex"],
+                  "matchPackageNames": ["version"],
+                  "enabled": false
                 }
               ],
               "customManagers": [
@@ -99,10 +105,47 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --env RENOVATE_TOKEN --env RENOVATE_REPOSITORIES --env RENOVATE_PLATFORM \
-            --env RENOVATE_USERNAME --env RENOVATE_GIT_AUTHOR --env RENOVATE_CONFIG "$IMAGE" | tee "$RUNNER_TEMP/renovate.log"
-          # Sans ce réglage, Renovate pousse ses branches, n'ouvre aucune PR, et finit pourtant en succès.
-          if grep -q 'not permitted to create or approve pull requests' "$RUNNER_TEMP/renovate.log"; then
-            echo "::error::GitHub Actions n'a pas le droit d'ouvrir une PR : Settings, Actions, General, « Allow GitHub Actions to create and approve pull requests »"
-            exit 1
-          fi
+            --env RENOVATE_USERNAME --env RENOVATE_GIT_AUTHOR --env RENOVATE_CONFIG "$IMAGE"
 
+  checks:
+    name: Contrôles des PR
+    needs: renovate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      # Lancer checks.yml ; ce job n'exécute aucun code du dépôt.
+      actions: write
+    steps:
+      - id: dispatch
+        name: Lancer les contrôles sur chaque branche de Renovate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Renovate finit en succès même quand GitHub lui refuse d'ouvrir ses PR : une branche sans PR le révèle.
+          branches=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/heads/renovate/" --jq '.[].ref | ltrimstr("refs/heads/")')
+          for branch in $branches; do
+            known=$(gh api --method GET "repos/$GH_REPO/pulls" -f state=all -f head="${GH_REPO%%/*}:$branch" --jq length)
+            if [[ "$known" -eq 0 ]]; then
+              echo "::error::$branch n'a pas de PR. Autoriser GitHub Actions à en ouvrir : Settings, Actions, General, « Allow GitHub Actions to create and approve pull requests »"
+              exit 1
+            fi
+          done
+          # Les PR de Renovate seulement, du dépôt lui-même : « renovate/ » est le préfixe de ses branches.
+          prs=$(gh api --method GET --paginate "repos/$GH_REPO/pulls" -f state=open -f per_page=100 \
+            --jq '.[] | "\(.number) \(.head.ref) \(.head.sha) \(.head.repo.full_name)"')
+          while read -r number branch commit origin; do
+            [[ "$branch" == renovate/* && "$origin" == "$GH_REPO" ]] || continue
+            # Une PR inchangée depuis la semaine dernière garde son résultat.
+            runs=$(gh run list --workflow checks.yml --commit "$commit" --json databaseId --jq length)
+            if [[ "$runs" -gt 0 ]]; then
+              echo "PR $number ($branch) : déjà contrôlée" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            gh workflow run checks.yml --ref "$branch"
+            echo "PR $number ($branch) : contrôles lancés" | tee -a "$GITHUB_STEP_SUMMARY"
+          done <<< "$prs"

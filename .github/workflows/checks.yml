@@ -15,3 +15,4 @@ jobs:
     uses: etienneamiche/harness/.github/workflows/check-repo.yml@feature/130-package-updates
     permissions:
       contents: read
+      statuses: write

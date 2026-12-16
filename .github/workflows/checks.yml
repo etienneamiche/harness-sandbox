@@ -1,0 +1,15 @@
+# Contrôle ce dépôt (lint, types, build, tests) sur une branche. Lancé par packages.yml sur chaque PR de mise à jour
+# des paquets, ou à la main (onglet Actions).
+# Fichier géré par le harness. Les contrôles vivent dans le workflow réutilisable du harness, épinglé sur sa version.
+name: checks
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  checks:
+    uses: etienneamiche/harness/.github/workflows/check-repo.yml@main
+    permissions:
+      contents: read

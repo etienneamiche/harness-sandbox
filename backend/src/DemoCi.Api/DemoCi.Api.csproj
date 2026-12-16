@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- The build writes the OpenAPI document to backend/openapi.json: the front generates its client from it. -->
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../..</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DemoCi.Contracts/DemoCi.Contracts.csproj" />
+    <ProjectReference Include="../DemoCi.Data/DemoCi.Data.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MarbleStudio.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

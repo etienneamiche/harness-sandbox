@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Types shared with the front: SignalR hub interfaces, from which the TypeScript types are generated.
+       Depends on nothing (architecture test). -->
+</Project>

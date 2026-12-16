@@ -1,0 +1,9 @@
+# Généré par Copier : ne pas modifier à la main. Mise à jour : copier update -a .copier-answers.dotnet.yml
+_commit: v0.6.0
+_src_path: C:/repo/services/template-dotnet
+auth: oidc
+db_port: 5292
+has_frontend: true
+port: 5291
+postgres: true
+project_name: demo-ci

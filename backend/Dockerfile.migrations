@@ -1,0 +1,5 @@
+# Image of the migrations, run before each deployment: the shared migrator (MarbleStudio.Migrator, of libs) and the
+# scripts of the app. Same version of the migrator as compose.yaml. Built from backend/ alone:
+#   docker build --file backend/Dockerfile.migrations backend
+FROM ghcr.io/etienneamiche/marblestudio-migrator:0.1.0
+COPY db/migrations/ /migrations/

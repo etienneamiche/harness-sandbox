@@ -1,0 +1,8 @@
+# Build context of the container images (Dockerfile, and Dockerfile.migrations with a database).
+**/bin/
+**/obj/
+**/TestResults/
+tests/
+# Settings of the workstation: the Local environment signs in a fictitious user, it must not exist in an image.
+**/appsettings.Local.json
+**/launchSettings.json

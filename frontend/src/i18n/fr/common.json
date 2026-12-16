@@ -1,0 +1,20 @@
+{
+  "appName": "demo-ci",
+  "nav": {
+    "label": "Navigation principale",
+    "home": "Accueil",
+    "contact": "Contact"
+  },
+  "home": {
+    "title": "Bienvenue",
+    "text": "Le socle de l'app est prêt : routes, traductions, configuration et formulaires.",
+    "cta": "Proposer une idée"
+  },
+  "footer": {
+    "environment": "Environnement : {{environment}}"
+  },
+  "toaster": {
+    "label": "Notifications",
+    "close": "Fermer"
+  }
+}

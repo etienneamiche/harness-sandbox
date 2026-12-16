@@ -1,0 +1,10 @@
+# Build context of the container image (Dockerfile).
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
+coverage/
+# Settings of the workstation: an environment that forgets its own /config.js must fail, not believe it is local.
+public/config.js
+.env*

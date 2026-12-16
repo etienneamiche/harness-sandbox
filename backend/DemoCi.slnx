@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DemoCi.Api/DemoCi.Api.csproj" />
+    <Project Path="src/DemoCi.Contracts/DemoCi.Contracts.csproj" />
+    <Project Path="src/DemoCi.Data/DemoCi.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DemoCi.Api.Tests/DemoCi.Api.Tests.csproj" />
+  </Folder>
+</Solution>

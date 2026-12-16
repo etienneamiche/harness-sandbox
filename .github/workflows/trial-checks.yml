@@ -1,0 +1,11 @@
+# Throwaway trial of the reusable check workflow.
+name: trial-checks
+on:
+  push:
+    branches: ['trial/**']
+permissions: {}
+jobs:
+  checks:
+    uses: etienneamiche/harness/.github/workflows/check-repo.yml@feature/130-package-updates
+    permissions:
+      contents: read

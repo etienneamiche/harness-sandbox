@@ -1,0 +1,3 @@
+/* The base stylesheet of @marblestudio/ui, then the app's theme, fixed at its creation. */
+@import "@marblestudio/ui/styles.css";
+@import "@marblestudio/ui/themes/app.css";

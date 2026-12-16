@@ -1,0 +1,16 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "root": true,
+  "extends": ["../.harness/modules/react/biome.json"],
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "overrides": [
+    {
+      "includes": ["**/.copier-answers.react.yml"],
+      "formatter": { "enabled": false }
+    }
+  ]
+}

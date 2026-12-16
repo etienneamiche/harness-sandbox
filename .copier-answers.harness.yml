@@ -1,0 +1,10 @@
+# Généré par Copier : ne pas modifier à la main. Mise à jour : copier update --trust
+_commit: v0.6.8-2-gfd02156
+_src_path: C:/repo/services/harness
+description: Essai
+hook_profile: standard
+kind: app
+modules:
+- react
+- dotnet
+project_name: .

@@ -1,0 +1,26 @@
+{
+  "title": "Nous écrire",
+  "name": "Nom",
+  "email": "E-mail",
+  "subject": "Sujet",
+  "subjectPlaceholder": "Choisir un sujet",
+  "subjects": {
+    "question": "Une question",
+    "idea": "Une idée",
+    "bug": "Un problème"
+  },
+  "message": "Message",
+  "messageHelp": "Dix caractères au moins.",
+  "consent": "J'accepte d'être recontacté",
+  "submit": "Envoyer",
+  "sent": "Merci, votre message est envoyé.",
+  "sendFailed": "L'envoi a échoué. Réessayez dans un instant.",
+  "refused": "Ce message n'a pas été accepté.",
+  "errors": {
+    "name": "Saisissez au moins 2 caractères.",
+    "email": "Saisissez une adresse e-mail valide.",
+    "subject": "Choisissez un sujet.",
+    "message": "Écrivez au moins 10 caractères.",
+    "consent": "Acceptez pour continuer."
+  }
+}

@@ -1,0 +1,11 @@
+# Généré par Copier : ne pas modifier à la main. Mise à jour : copier update -a .copier-answers.react.yml
+_commit: v0.6.0
+_src_path: C:/repo/services/template-react
+api: openapi
+auth: oidc
+back_port: 5291
+google: false
+has_backend: true
+port: 5290
+project_name: demo-ci
+theme: app

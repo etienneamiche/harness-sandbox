@@ -1,0 +1,69 @@
+{
+  "configError": {
+    "title": "Configuration invalide",
+    "text": "L'app ne peut pas démarrer : le fichier config.js de cet environnement est absent ou incorrect.",
+    "issue": "{{field}} : {{message}}",
+    "wholeFile": "le fichier entier"
+  },
+  "routeError": {
+    "title": "Une erreur est survenue",
+    "text": "Cette page n'a pas pu s'afficher. Réessayez ; si le problème continue, signalez-le.",
+    "retry": "Réessayer"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "home": "Revenir à l'accueil"
+  },
+  "auth": {
+    "loading": "Chargement de votre compte…",
+    "menu": "Compte de {{name}}",
+    "signOut": "Se déconnecter",
+    "signIn": {
+      "title": "Connexion",
+      "text": "Connectez-vous pour ouvrir l'app.",
+      "action": "Se connecter",
+      "signingIn": "Connexion…",
+      "signingOut": "Déconnexion…",
+      "failed": "La connexion n'a pas abouti. Réessayez ; si le problème continue, signalez-le.",
+      "signOutFailed": "Vous êtes déconnecté de cette app, mais votre session Authentik est peut-être encore ouverte. Sur un ordinateur partagé, fermez le navigateur."
+    },
+    "signedOut": {
+      "title": "Vous n'êtes pas connecté",
+      "text": "Connectez-vous pour ouvrir l'app.",
+      "action": "Se connecter"
+    },
+    "impersonationRefused": {
+      "title": "Utilisateur indisponible",
+      "text": "Vous ne pouvez pas naviguer en tant que cet utilisateur : il n'existe plus, ou vous n'en avez plus le droit.",
+      "action": "Revenir à mon compte"
+    },
+    "failed": {
+      "title": "Votre compte n'a pas pu être chargé",
+      "text": "Réessayez ; si le problème continue, signalez-le.",
+      "action": "Réessayer"
+    },
+    "forbidden": {
+      "title": "Accès refusé",
+      "text": "Vous n'avez pas la permission d'ouvrir cette page. Demandez-la à un administrateur de l'app."
+    },
+    "sessionExpired": {
+      "text": "Votre session a expiré. Copiez ce que vous étiez en train d'écrire avant de vous reconnecter.",
+      "action": "Se reconnecter"
+    },
+    "impersonation": {
+      "start": "Naviguer en tant que…",
+      "title": "Naviguer en tant que…",
+      "help": "L'app s'affiche avec ses droits, et vos actions se font en son nom. Les deux identités sont journalisées.",
+      "search": "Rechercher un utilisateur",
+      "users": "Utilisateurs trouvés",
+      "searching": "Recherche…",
+      "none": "Aucun utilisateur trouvé.",
+      "noDirectory": "L'annuaire des utilisateurs n'est pas disponible dans cet environnement.",
+      "failed": "La recherche a échoué. Réessayez dans un instant.",
+      "close": "Fermer",
+      "label": "Impersonation en cours",
+      "banner": "Vous naviguez en tant que {{name}} (connecté : {{realName}})",
+      "stop": "Revenir à mon compte"
+    }
+  }
+}

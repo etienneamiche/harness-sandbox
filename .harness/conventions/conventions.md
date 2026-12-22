@@ -25,16 +25,17 @@ backend/       le back (s'il existe)
 deploy/        Chart.yaml + values.yaml
 docs/          la doc du projet
 docs/adr/      les décisions d'architecture
-scripts/       launch.ps1, test.ps1, lint.ps1, build.ps1, et db.ps1 si l'app a une base
+scripts/       launch.ps1, et db.ps1 si l'app a une base
 ```
 
+- `scripts/test.ps1`, `scripts/lint.ps1` et `scripts/build.ps1` sont propres au projet : le harness ne les livre pas. Ils sont facultatifs, sauf `scripts/test.ps1` dans un dépôt de type template, que son contrôle de CI exige. Les skills et les subagents s'en servent s'ils existent.
 - Les tests suivent l'usage de leur stack : voir les conventions du module.
 - Dossiers et fichiers hors code : `kebab-case`. Dans le code : la convention du langage.
 
 ## Branches, PR et commits
 
 - **Branches** : `feature/<n>-<slug>`, `fix/<n>-<slug>`, `release/x.y.z`, `hotfix/x.y.z`, où `<n>` est le numéro d'issue. Une mise à jour du harness par `copier update` : `chore/harness-vX.Y.Z`, liée à son issue comme toute PR.
-- **Une PR = une issue**, cible : moins de 1 500 lignes modifiées (hors fichiers générés et lockfiles). Au-delà, l'issue est probablement à découper : le signaler.
+- **Une PR = une issue**, cible : moins de 1 500 lignes modifiées (hors fichiers générés et lockfiles). Au-delà, l'issue est probablement à découper : le signaler. Seule exception, une PR de mise à jour des paquets ouverte par Renovate n'a pas d'issue : son message de fusion porte le numéro de la PR.
 - **Fusion en squash** : un commit par feature dans la branche cible. Son message est **en anglais, en Conventional Commits**, et toujours **donné explicitement à la fusion** : sans ça, GitHub reprendrait le titre de la PR, qui est en français.
 - **Toute fusion passe par `.harness/tools/merge-pr.ps1`** (réservé à `git-ops`) : `-Pr 42 -Subject "feat(api): add PDF export for invoices (#42)"`, ou, en gitflow, `-Strategy merge` pour une branche `release/*` ou `hotfix/*` et pour le report de `main` dans `develop`. Sans gitflow, une release se fusionne en squash, comme une feature. Le script vérifie la revue `auditor` et ne fusionne que le commit revu. `gh pr merge` direct est refusé par `git-guard`.
 - **Commits** : Conventional Commits, en anglais, numéro d'issue en fin de titre.
@@ -54,7 +55,7 @@ scripts/       launch.ps1, test.ps1, lint.ps1, build.ps1, et db.ps1 si l'app a u
 
 - **Tout code métier nouveau arrive avec ses tests**, dans la même PR. `auditor` le vérifie avant fusion.
 - **Unitaires** pour la logique métier.
-- **Intégration**, pour une app qui a une base Postgres : contre le **Postgres local** (Docker), recréé et migré à chaque lancement de `scripts/test.ps1`, jamais une base simulée. Les modules Python (SQLite) et les fronts sans backend n'en ont pas.
+- **Intégration**, pour une app qui a une base Postgres : contre le **Postgres local** (Docker), recréé et migré avant chaque série de tests, jamais une base simulée. Les modules Python (SQLite) et les fronts sans backend n'en ont pas.
 - **Composants** : leur comportement, vu par l'utilisateur (rôles, textes, interactions), jamais leur structure interne ni des instantanés.
 - **E2E (Playwright)** limités aux **parcours critiques**, 1 à 5 par app, avec un contrôle d'accessibilité **axe**.
 - **Couverture** : mesurée et affichée, **sans seuil bloquant**. Un test qui n'existe que pour le chiffre est pire que pas de test.

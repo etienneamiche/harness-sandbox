@@ -1,16 +1,18 @@
 {
   "name": "dotnet",
-  "description": "Backend .NET : Controller → Service → Dal / Clients, database-first + DbUp",
+  "description": "Backend .NET : minimal APIs en tranches verticales, database-first + DbUp",
   "stopChecks": [
     {
       "name": "dotnet format",
-      "files": "^backend/.*\\.(cs|csproj|props|slnx)$",
-      "command": "dotnet format backend --verbosity quiet"
+      "roots": ["backend", "dotnet"],
+      "files": "\\.(cs|csproj|props|slnx)$",
+      "command": "dotnet format {root} --verbosity quiet"
     },
     {
       "name": "dotnet build",
-      "files": "^backend/.*\\.(cs|csproj|props|slnx)$",
-      "command": "dotnet build backend --no-restore --nologo --verbosity quiet"
+      "roots": ["backend", "dotnet"],
+      "files": "\\.(cs|csproj|props|slnx)$",
+      "command": "dotnet build {root} --no-restore --nologo --verbosity quiet"
     },
     {
       "name": "migrations : numéros uniques",
@@ -18,10 +20,16 @@
       "command": "$d = Get-ChildItem backend/db/migrations -Filter *.sql | Group-Object { $_.Name.Split('.')[0] } | Where-Object Count -gt 1; if ($d) { $d | ForEach-Object { \"numéro en double : $($_.Name)\" }; exit 1 }"
     }
   ],
+  "launch": {
+    "name": "back",
+    "roots": ["backend"],
+    "command": "$api = @(Get-ChildItem {root}/src -Directory -Filter *.Api -ErrorAction SilentlyContinue); if ($api.Count -ne 1) { Write-Host \"Un seul projet {root}/src/*.Api attendu, trouvé : $($api.Count) $($api.Name -join ', ')\" -ForegroundColor Red; exit 1 }; Write-Host \"back : projet $($api[0].Name)\"; dotnet watch --non-interactive --project $api[0].FullName",
+    "secrets": true
+  },
   "structural": [
     "^backend/(global\\.json|Directory\\.Build\\.props|Directory\\.Packages\\.props)$",
     "^backend/src/[^/]+\\.Api/Program\\.cs$",
-    "^backend/src/[^/]+\\.Migrations/",
+    "^backend/compose\\.yaml$",
     "^scripts/db\\.ps1$"
   ]
 }

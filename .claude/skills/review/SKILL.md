@@ -44,7 +44,7 @@ Périmètre, avec ces commandes exactement, sans en élargir le pathspec :
 | indexé seulement : git diff --cached -- <fichiers ou dossiers relus>>
 Mis de côté, à ne pas ouvrir : <fichiers générés, lockfiles, et « <n> fichier(s) de secrets » sans leur nom, ou « rien »>.
 <Issue #<n> : <titre>. Critères d'acceptation : <liste>. Signale ceux que le diff ne remplit pas.>
-Conventions : AGENTS.md et les fichiers qu'il importe (.harness/agents/, .harness/modules/<module>/).
+Conventions : AGENTS.md et les fichiers qu'il importe (.harness/conventions/, .harness/modules/<module>/).
 Pour chaque constat : chemin:ligne, le problème en une phrase, et pourquoi c'en est un (le cas qui casse).
 Classe par gravité. Dix constats au plus : garde les plus importants.
 Si rien d'important, dis-le en une ligne.

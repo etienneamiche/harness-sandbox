@@ -1,6 +1,6 @@
 # Conventions React
 
-Module `react` du harness. S'ajoute aux conventions communes (`.harness/agents/conventions.md`).
+Module `react` du harness. S'ajoute aux conventions communes (`.harness/conventions/conventions.md`).
 
 ## Socle
 
@@ -16,7 +16,7 @@ Le front est généré selon les options de `template-react`. Ce qui existe dans
 | Option | Valeurs | Conséquence |
 |---|---|---|
 | `api` | `openapi` · `none` | `openapi` : client généré par Orval + TanStack Query. `none` : ni l'un ni l'autre ; les données locales vont dans un store Zustand persisté (`localStorage`) |
-| `auth` | `none` · `forward-auth` · `oidc` | `forward-auth` : Traefik exige une session Authentik avant de servir l'app, **aucun code d'auth dans le front**. `oidc` : `oidc-client-ts` + `react-oidc-context` |
+| `auth` | `none` · `forward-auth` · `oidc` | La même valeur que le back ; exige `api: openapi`. Avec l'une ou l'autre : utilisateur courant, permissions et impersonation dans `src/app/auth/`. `forward-auth` : Traefik exige une session Authentik avant de servir l'app, donc **ni page de connexion ni jeton dans le front**. `oidc` : `oidc-client-ts` + `react-oidc-context` |
 | `google` | oui / non | Avec `oidc` : bouton « Se connecter avec Google », qui passe par Authentik. **Aucune clé Google dans l'app** |
 | `realtime` | `none` · `signalr` | Client SignalR typé dans `src/realtime/`. Exige un backend .NET |
 
@@ -38,6 +38,7 @@ frontend/src/
 ├── realtime/           connexion SignalR, contrats générés, store (option realtime)
 ├── shared/             ui/ (composants propres à l'app), lib/, hooks/
 ├── i18n/fr/            un fichier JSON par feature
+├── permissions.ts      permissions de l'app, les mêmes que le back (option auth)
 └── config.ts           lecture et validation de /config.js
 ```
 
@@ -54,7 +55,7 @@ frontend/src/
 
 ## Données serveur (`api: openapi`)
 
-- **Le client est généré** par Orval depuis la spécification OpenAPI du backend, dans `src/api/generated/` : `pnpm api:generate`. On ne le modifie jamais : on régénère, et le compilateur signale ce qui casse.
+- **Le client est généré** par Orval depuis la spécification OpenAPI du backend, dans `src/api/generated/` : `pnpm api:generate`, qui lit `../backend/openapi.json`, écrit par le build du back. On ne le modifie jamais : on régénère, et le compilateur signale ce qui casse. Le contrôle de fin de tour le fait seul quand le back change (`backend/openapi.json` ou un `.cs`) et que le front a `orval.config.ts` et ses dépendances installées : `api:generate`, puis `typecheck`, après le build du back.
 - **Chaque feature expose ses hooks dans `<feature>.queries.ts`**, en s'appuyant sur le client généré : clés de cache, invalidations après mutation, transformations pour l'affichage. Les composants n'importent pas `api/generated/` directement.
 - Pas d'appel `fetch` écrit à la main.
 
@@ -91,10 +92,10 @@ frontend/src/
 - **Les contrats (méthodes et messages du hub) sont générés depuis le C#** : jamais écrits à la main des deux côtés.
 - Les messages reçus alimentent un **store Zustand** ; les composants lisent ce store.
 
-## Utilisateur et impersonation (`auth: oidc`)
+## Utilisateur et impersonation (`auth: forward-auth` ou `oidc`)
 
 - L'utilisateur courant et ses **permissions** viennent du backend (`GET /api/me`), pas d'une lecture du jeton dans le front. L'interface masque ce que l'utilisateur ne peut pas faire ; l'API le refuse de toute façon.
-- **« Naviguer en tant que… »** : visible seulement avec la permission `Users.Impersonate`. Le choix d'un utilisateur ajoute l'en-tête `X-Impersonate-User` à chaque appel d'API (dans le client généré, via son intercepteur), et un **bandeau permanent** indique « Vous naviguez en tant que X » avec un bouton pour revenir à soi.
+- **« Naviguer en tant que… »** : visible seulement avec la permission `Users.Impersonate`. Le choix d'un utilisateur ajoute l'en-tête `X-Impersonate-User` à chaque appel d'API (par `apiFetch`, dont se sert le client généré), et un **bandeau permanent** indique « Vous naviguez en tant que X » avec un bouton pour revenir à soi.
 
 ## Erreurs
 
@@ -110,5 +111,6 @@ frontend/src/
 
 ## Qualité
 
-- **Biome** pour le lint et le format, avec la configuration du harness (`frontend/biome.json` étend `.harness/modules/react/biome.json`). Plus `tsc --noEmit` pour les types.
-- Les deux tournent à chaque fin de tour d'agent (`stop-checks`). Un avertissement se corrige, il ne se désactive pas.
+- **Biome** pour le lint et le format, avec la configuration du harness (`frontend/biome.json` étend `.harness/modules/react/biome.json`). Les types se vérifient par le script `typecheck` du `package.json`.
+- **Scripts attendus** dans le `package.json` du front (`frontend/`, ou `node/` dans `libs`) : `typecheck`, lancé par le contrôle de fin de tour (dans un front généré, il réécrit l'arbre des routes puis lance `tsc -b`), `dev`, lancé par `scripts/launch.ps1`, et `api:generate` avec `api: openapi`. Avec un back, `scripts/launch.ps1` lance le front au premier plan et le back en tâche de fond ; en local, `pnpm dev` relaie `/api` vers le back. Le front ne reçoit pas les secrets de dev.
+- Biome et `typecheck` tournent à chaque fin de tour d'agent (`stop-checks`). Un avertissement se corrige, il ne se désactive pas.

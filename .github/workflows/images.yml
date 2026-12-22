@@ -1,0 +1,20 @@
+# Construit les images de l'app (front, back, migrations) à chaque tag vX.Y.Z et les pousse, privées, sur
+# ghcr.io/<propriétaire>/<dépôt>-<image>:<version>.
+# Fichier géré par le harness. Le contrôle du tag, la construction et l'envoi vivent dans le workflow réutilisable
+# du harness, épinglé sur sa version.
+name: images
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions: {}
+
+jobs:
+  images:
+    uses: etienneamiche/harness/.github/workflows/publish-app.yml@v0.8.0
+    # Plafond du workflow réutilisable : chacun de ses jobs ne prend que le droit dont il a besoin.
+    permissions:
+      contents: read
+      packages: write

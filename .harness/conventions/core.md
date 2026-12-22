@@ -42,7 +42,7 @@ La session principale (Opus) orchestre. Elle confie le travail aux subagents, ch
 ## Secrets
 
 - **Un agent ne lit, n'écrit et n'affiche jamais un secret en clair** : `.env`, clés, `secrets.json`, `sops -d`, variables d'environnement sensibles. Le hook `secret-guard` refuse ces accès.
-- Les secrets de dev sont chiffrés par SOPS et injectés dans le processus qui en a besoin (`scripts/launch.ps1`).
+- Les secrets de dev sont chiffrés par SOPS (`homelab/secrets/dev/<app>.sops.yaml`) et injectés dans le processus qui en a besoin : `scripts/launch.ps1` passe par `sops exec-env`.
 - Si une tâche semble exiger un secret, s'arrêter et demander à l'utilisateur.
 
 ## Documentation
@@ -52,7 +52,7 @@ La session principale (Opus) orchestre. Elle confie le travail aux subagents, ch
 
 ## Le harness lui-même
 
-- Les fichiers du harness (`.harness/`, `.claude/settings.json`, `.claude/agents/`, `.claude/skills/`, `CLAUDE.md`), les configs de lint et de format, la CI, `.gitignore` et `.sops.yaml` sont **protégés** : un agent ne modifie pas les règles qui encadrent son travail.
+- Les fichiers du harness (`.harness/`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agents/`, `.claude/skills/`, `CLAUDE.md`), les configs de lint et de format, la CI, `.gitignore` et `.sops.yaml` sont **protégés** : un agent ne modifie pas les règles qui encadrent son travail.
 - **Un refus de hook n'est pas un obstacle à contourner.** Lire la raison, adapter l'approche, ou demander à l'utilisateur. Ne jamais tenter la même action par un autre chemin.
 - Un fichier venu d'un template, modifié dans le projet, peut profiter à tous les projets : le proposer à l'utilisateur via `/upstream`.
 

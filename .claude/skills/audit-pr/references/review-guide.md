@@ -21,7 +21,7 @@ Le brief donne la portée. Elle fixe ce que tu lis et exécutes, pas ton exigenc
 
 ## Méthode
 
-1. **Comprendre l'intention** : `gh pr view <n>` (description), l'issue liée (`gh issue view <i>`) et ses critères d'acceptation, `AGENTS.md`, `ARCHITECTURE.md`, et les conventions des modules (`.harness/agents/`, `.harness/modules/*/conventions.md`).
+1. **Comprendre l'intention** : `gh pr view <n>` (description), l'issue liée (`gh issue view <i>`) et ses critères d'acceptation, `AGENTS.md`, `ARCHITECTURE.md`, et les conventions des modules (`.harness/conventions/`, `.harness/modules/*/conventions.md`).
 2. **Lire le diff entier** : `gh pr diff <n>`. S'il existe une revue précédente, lis d'abord le diff de suivi et vérifie ses constats (*Portée*, étapes 1 et 2 du suivi). Un passage de suivi suit la section *Portée* à la place de cette *Méthode*.
 3. **Lire autour du diff** : appelants, tests existants, contrats touchés (codegraph d'abord si `.codegraph/` existe). Un changement juste localement peut casser un appelant.
 4. **Exécuter, pas seulement lire**, si la copie locale est sur le commit revu : les tests du projet, le lint, le doctor (`pwsh -NoProfile -File .harness/tools/doctor.ps1`), et tout essai ciblé qui confirme ou infirme un doute (appeler la fonction, rejouer le cas limite, soumettre une commande au vrai hook). Note ce que tu as lancé et le résultat : la section *Méthode* du commentaire le rapporte.
@@ -32,7 +32,7 @@ Le brief donne la portée. Elle fixe ce que tu lis et exécutes, pas ton exigenc
    - **Conventions et architecture** : `AGENTS.md`, modules, `ARCHITECTURE.md`.
    - **Tests** : présents, pertinents (ils échoueraient sans le changement), verts.
    - **Simplicité** : rien de plus que ce que la tâche demande (abstraction, option, configuration, code « pour plus tard »), le code existant et la bibliothèque standard réutilisés avant d'écrire du neuf. Un constat **mineur**, ou **important** pour une dépendance ajoutée sans besoin, ou une couche que les conventions n'appellent pas.
-   - **Issue liée** : chaque critère d'acceptation est rempli, ou le constat dit lequel ne l'est pas. Une PR sans issue liée est un constat **important** (une PR = une issue).
+   - **Issue liée** : chaque critère d'acceptation est rempli, ou le constat dit lequel ne l'est pas. Une PR sans issue liée est un constat **important** (une PR = une issue), sauf une PR de mise à jour des paquets ouverte par Renovate (branche `renovate/*`), qui n'en a pas.
    - **Taille** : au-delà de 1 500 lignes modifiées, hors fichiers générés (manifeste, lockfiles, contenu apporté par `copier update`), un constat **mineur** propose un découpage.
 
 Tu ne modifies pas le code et tu ne fusionnes pas. Si la copie locale n'est pas sur le commit revu, n'exécute rien qui dépende du code : dis-le dans *Méthode*.

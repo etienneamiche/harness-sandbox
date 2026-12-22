@@ -26,10 +26,10 @@ Ce tableau dit où lire, pas quoi répondre. Pour toute question, ouvrir le fich
 | Règles | `.harness/hooks/rules/<Événement>/<règle>.ps1`, et `.harness/modules/<module>/rules/<Événement>/` |
 | Moteur | `.harness/hooks/dispatch.ps1` et `HarnessHooks.psm1` |
 | Subagents | `.claude/agents/<agent>.md` (modèle déclaré) et `allowedAgents` |
-| Modules | `.harness/modules/<module>/` : `conventions.md`, `module.json` (`stopChecks`, `structural`) |
-| Conventions | `AGENTS.md` (au projet) importe `.harness/agents/core.md`, qui importe les conventions communes et celles des modules |
+| Modules | `.harness/modules/<module>/` : `conventions.md`, `module.json` (`stopChecks` et leurs `roots`, `launch` pour `scripts/launch.ps1`, `structural`) |
+| Conventions | `AGENTS.md` (au projet) importe `.harness/conventions/core.md`, qui importe les conventions communes et celles des modules |
 | Hook Git | `.harness/githooks/pre-commit` (noms de fichiers secrets, chiffrement des `*.sops.yaml`, gitleaks), branché par `core.hooksPath` |
-| Outils | `.harness/tools/` : `doctor`, `post-install`, `write-manifest`, `merge-pr`, `board` ; leur aide par `Get-Help .harness/tools/<outil>.ps1 -Full` |
+| Outils | `.harness/tools/` : `doctor`, `post-install`, `write-manifest`, `merge-pr`, `board`, `upstream-diff` ; leur aide par `Get-Help .harness/tools/<outil>.ps1 -Full` |
 
 **L'enchaînement d'un hook.** Claude Code lance `dispatch.ps1 <Événement>` pour les outils listés dans le `matcher` de `settings.json`. Le moteur charge les règles de cet événement, du cœur et des modules, par ordre de nom. Il écarte celles de `HARNESS_DISABLED_HOOKS`, celles dont `Profiles` ne contient pas le profil actif, et celles dont `Tools` ne couvre pas l'outil appelé. La première règle qui refuse arrête tout : son message commence par `harness/<règle> :`. Une règle `Kind = 'guard'` en erreur refuse par sécurité ; une règle `info` en erreur est ignorée. `agent_type` est absent dans la session principale et présent dans un subagent : c'est ainsi que `git-guard` réserve un geste à `git-ops`.
 
@@ -89,7 +89,7 @@ Proposer d'abord la façon légitime (section 2). Un réglage revient à l'utili
 - **La procédure actuelle**, donnée sans la lancer. Elle revient à l'utilisateur, car elle réécrit les fichiers du harness :
   1. une branche `chore/harness-vX.Y.Z`, créée par `git-ops` ;
   2. `scripts/harness-sync.ps1` à la racine `services` s'il existe. Sinon, `copier update --trust --answers-file .copier-answers.harness.yml --vcs-ref vX.Y.Z` (`--data hook_profile=<profil>` pour changer de profil) ;
-  3. résoudre les conflits. `.harness/manifest.json` en sort toujours, d'où `pwsh -NoProfile -File .harness/tools/write-manifest.ps1` (harness#3) ;
+  3. résoudre les conflits. `.harness/manifest.json` en sort souvent. Dans ce cas seulement, une fois les autres conflits résolus et après avoir vérifié qu'aucun fichier du harness ne garde une modification du projet ni ne manque, le régénérer par `pwsh -NoProfile -File .harness/tools/write-manifest.ps1`, sans le fusionner ;
   4. relancer le doctor, ouvrir une nouvelle session (les hooks se lisent à l'ouverture), puis `/ship`.
 
 Savoir si le projet est à jour ou si l'installation est saine, c'est `/doctor`.

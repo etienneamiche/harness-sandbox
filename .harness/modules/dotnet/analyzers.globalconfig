@@ -1,5 +1,5 @@
 # Configuration d'analyse .NET commune (module dotnet du harness).
-# Référencée par backend/Directory.Build.props : <GlobalAnalyzerConfigFiles Include="..." />
+# Référencée par backend/Directory.Build.props (dotnet/Directory.Build.props dans libs) : <GlobalAnalyzerConfigFiles Include="..." />
 # Les règles IDExxxx ne sont évaluées au build qu'avec <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>,
 # et IDE0005 exige en plus <GenerateDocumentationFile>true</GenerateDocumentationFile> (avec NoWarn CS1591).
 is_global = true

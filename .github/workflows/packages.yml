@@ -1,0 +1,26 @@
+# Met à jour les paquets npm et NuGet de ce dépôt, chaque lundi : une PR pour les versions mineures et les
+# correctifs, une par version majeure. Jamais de fusion automatique. Se lance aussi à la main (onglet Actions).
+# Fichier géré par le harness. Renovate et sa configuration vivent dans le workflow réutilisable du harness, épinglé
+# sur sa version.
+name: packages
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+# Deux passages à la fois se disputeraient les mêmes branches.
+concurrency: packages
+
+jobs:
+  packages:
+    uses: etienneamiche/harness/.github/workflows/update-packages.yml@v0.8.0
+    # Plafond du workflow réutilisable : chacun de ses jobs ne prend que le droit dont il a besoin.
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+      issues: read
+      actions: write

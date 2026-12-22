@@ -15,14 +15,33 @@
         $problems = [System.Collections.Generic.List[string]]::new()
 
         # Vérifications déclarées par les modules : .harness/modules/<nom>/module.json → stopChecks.
-        foreach ($manifest in Get-ChildItem (Join-Path $ctx.ProjectDir '.harness' 'modules' '*' 'module.json') -ErrorAction SilentlyContinue) {
+        # Un contrôle avec `roots` vise chaque dossier de la liste présent dans le projet
+        # (frontend/ d'une app, node/ de libs) : `files` porte alors sur le chemin sous ce dossier,
+        # et {root} est remplacé par son nom dans la commande.
+        # Les modules dans l'ordre de leur nom, sur tout système : le client de l'API (react) se
+        # régénère après le build du back (dotnet), qui réécrit openapi.json.
+        foreach ($manifest in Get-ChildItem (Join-Path $ctx.ProjectDir '.harness' 'modules' '*' 'module.json') -ErrorAction SilentlyContinue | Sort-Object { $_.Directory.Name }) {
             $module = Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable
             foreach ($check in @(Get-Value $module 'stopChecks' @())) {
-                if (-not ($changed | Where-Object { $_ -match $check.files })) { continue }
-                Push-Location $ctx.ProjectDir
-                try { $output = pwsh -NoProfile -Command $check.command 2>&1 | Out-String; $ok = $LASTEXITCODE -eq 0 }
-                finally { Pop-Location }
-                if (-not $ok) { $problems.Add("$($check.name) a échoué :`n$($output.Trim() | Select-Object -First 1)") }
+                $roots = @(Get-Value $check 'roots' @())
+                $runs = if ($roots) {
+                    foreach ($root in $roots) {
+                        if (-not (Test-Path -LiteralPath (Join-Path $ctx.ProjectDir $root) -PathType Container)) { continue }
+                        $prefix = "^$([regex]::Escape($root))/"
+                        $under = @($changed | Where-Object { $_ -match $prefix } | ForEach-Object { $_ -replace $prefix, '' })
+                        if ($under | Where-Object { $_ -match $check.files }) {
+                            @{ Label = "$($check.name) ($root)"; Command = $check.command.Replace('{root}', $root) }
+                        }
+                    }
+                } elseif ($changed | Where-Object { $_ -match $check.files }) {
+                    @{ Label = $check.name; Command = $check.command }
+                }
+                foreach ($run in @($runs)) {
+                    Push-Location $ctx.ProjectDir
+                    try { $output = pwsh -NoProfile -Command $run.Command 2>&1 | Out-String; $ok = $LASTEXITCODE -eq 0 }
+                    finally { Pop-Location }
+                    if (-not $ok) { $problems.Add("$($run.Label) a échoué :`n$($output.Trim() | Select-Object -First 1)") }
+                }
             }
         }
 

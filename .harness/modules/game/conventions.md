@@ -46,7 +46,7 @@ Module `game` du harness, pour les projets issus de `template-game-multi`. S'ajo
 
 ## Organisation
 
-Les couches du module `dotnet` s'appliquent : l'Api reste mince, la logique vit dans les services.
+Les routes HTTP suivent le module `dotnet` (une tranche par action). Un jeu a en plus deux projets à lui, car ses règles et ses salles ne tiennent pas dans une route : `Services` et `Dal`. Les hubs restent minces, la logique vit dans `Services`. Une route HTTP ou un hub qui lit ou écrit des données appelle `Services`, qui passe par `Dal` : `Api` n'utilise `Dal` que pour l'enregistrer dans `Program.cs`, et les entités EF ne sortent pas de `Dal` : il renvoie des `record`.
 
 **Des salles vers les joueurs** : `Rooms` publie ses événements par une interface définie dans `Services` (`IRoomNotifier`). L'Api l'implémente avec `IHubContext<GameHub, IGameClient>`. Les services ne dépendent donc jamais de SignalR.
 

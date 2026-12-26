@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    uses: etienneamiche/harness/.github/workflows/check-repo.yml@v0.9.0
+    uses: etienneamiche/harness/.github/workflows/check-repo.yml@v0.9.1
     # Plafond du workflow réutilisable : seul le job qui pose le résultat sur la PR écrit un statut.
     permissions:
       contents: read

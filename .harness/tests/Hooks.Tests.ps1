@@ -669,6 +669,29 @@ Describe 'merge-pr.ps1' {
         $r.Output | Should -Match '--squash'
         $r.Output | Should -Match '--delete-branch'
     }
+    It 'pose le statut auditor du commit revu avant de fusionner' {
+        Approve
+        $r = Invoke-MergePr $script:Ok
+        $r.Output | Should -Match "statuses/$($script:Head) -f state=success -f context=auditor"
+        $r.Output.IndexOf('context=auditor') | Should -BeLessThan $r.Output.IndexOf('gh pr merge')
+    }
+    It '-StatusOnly pose le statut <State> pour <Verdict>, sans fusionner' -ForEach @(@{ Verdict = 'approve'; State = 'success' }, @{ Verdict = 'changes'; State = 'failure' }) {
+        Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=$Verdict -->")
+        $r = Invoke-MergePr @('-Pr', '7', '-StatusOnly')
+        $r.Code | Should -Be 0
+        $r.Output | Should -Match "state=$State -f context=auditor"
+        $r.Output | Should -Not -Match 'pr merge'
+    }
+    It '-StatusOnly ne pose rien <Label>' -ForEach @(
+        @{ Label = 'sans revue'; Body = 'LGTM'; Author = 'me' }
+        @{ Label = 'pour un marqueur d''un autre compte'; Body = '<!-- auditor: sha=a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 verdict=approve -->'; Author = 'inconnu' }
+        @{ Label = 'pour une revue d''un commit plus ancien'; Body = '<!-- auditor: sha=0000000aaaaaaa1111111bbbbbbb2222222ccccc verdict=approve -->'; Author = 'me' }
+    ) {
+        Set-Pr @(Comment $Body $Author)
+        $r = Invoke-MergePr @('-Pr', '7', '-StatusOnly')
+        $r.Code | Should -Be 1
+        $r.Output | Should -Not -Match 'context=auditor'
+    }
     It 'refuse une PR sans revue' { Set-Pr @(Comment 'LGTM'); (Invoke-MergePr $script:Ok).Code | Should -Be 1 }
     It 'ignore un marqueur posé par un autre compte GitHub' {
         Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->" 'inconnu')
@@ -681,6 +704,12 @@ Describe 'merge-pr.ps1' {
     It 'refuse une PR dont la dernière revue demande des changements' {
         Set-Pr @((Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->"), (Comment "<!-- auditor: sha=$($script:Head) verdict=changes -->"))
         (Invoke-MergePr $script:Ok).Code | Should -Be 1
+    }
+    It 'retient le dernier marqueur d''un commentaire, pas un marqueur cité plus haut' {
+        Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve --> cité`n<!-- auditor: sha=$($script:Head) verdict=changes -->")
+        $r = Invoke-MergePr $script:Ok
+        $r.Code | Should -Be 1
+        $r.Output | Should -Match 'state=failure'
     }
     It 'refuse une PR de homelab, quel que soit le dépôt courant' {
         Set-Pr @(Comment "<!-- auditor: sha=$($script:Head) verdict=approve -->") -Url 'https://github.com/me/homelab/pull/7'
@@ -702,6 +731,85 @@ Describe 'merge-pr.ps1' {
         $r = Invoke-MergePr $script:Ok -Env @{}
         $r.Code | Should -Be 1
         $r.Output | Should -Match 'HARNESS_TEST_DRYRUN'
+    }
+}
+
+Describe 'open-version-pr.ps1 : la PR de version dans homelab' {
+    BeforeAll {
+        $script:VersionScript = Join-Path $script:Root '.harness' 'tools' 'open-version-pr.ps1'
+        $script:VersionDir = Join-Path ([IO.Path]::GetTempPath()) "harness-version-$([guid]::NewGuid())"
+        New-Item -ItemType Directory $script:VersionDir | Out-Null
+        # Un faux gh, en tête du PATH : il note ses appels, et rend l'état du dépôt décrit par FAKE_*.
+        Set-Content (Join-Path $script:VersionDir 'gh.ps1') @'
+$line = $args -join ' '
+Add-Content -LiteralPath $env:FAKE_LOG ($line -replace "`r?`n", ' ')
+if ($line -like 'repo view*') { 'me/app' }
+elseif ($line -like 'api repos/me/homelab --jq*') { if ($env:FAKE_HOMELAB -eq 'absent') { 'gh: Not Found (HTTP 404)'; exit 1 }; 'me/homelab' }
+elseif ($line -like 'api repos/me/homelab/contents/*') {
+    if (-not $env:FAKE_CONFIG) { $env:FAKE_CONFIG_ERROR; exit 1 }
+    @{ sha = 'f11e'; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:FAKE_CONFIG)) } | ConvertTo-Json -Compress
+}
+elseif ($line -like 'pr list*') { $env:FAKE_OPEN }
+elseif ($line -like 'run list*') { $env:FAKE_RUN }
+elseif ($line -like '*git/ref/heads/main*') { 'ba5e' }
+elseif ($line -like '*POST*git/refs*' -and $env:FAKE_BRANCH) { 'gh: Reference already exists (HTTP 422)'; exit 1 }
+elseif ($line -like 'pr create*') { 'https://github.com/me/homelab/pull/9' }
+exit 0
+'@
+        $script:VersionConfig = "---`nrepo: https://github.com/me/app`nversion: 0.2.1 # déployée`nchart: 0.1.0`nvalues:`n  version: 9.9.9`n"
+        function Invoke-VersionPr([string] $Version, [hashtable] $Env = @{}) {
+            $log = Join-Path $script:VersionDir 'calls.log'
+            Set-Content $log ''
+            $vars = @{
+                PATH = "$($script:VersionDir)$([IO.Path]::PathSeparator)$env:PATH"; FAKE_LOG = $log; FAKE_CONFIG = $script:VersionConfig
+                FAKE_RUN = '[{"status":"completed","conclusion":"success","url":"https://run"}]'
+            }
+            foreach ($key in $Env.Keys) { $vars[$key] = $Env[$key] }
+            Invoke-WithEnv $vars {
+                $out = & (Join-Path $PSHOME 'pwsh') -NoProfile -NonInteractive -File $script:VersionScript -Version $Version -Issue 42 -WaitMinutes 0 2>&1 | Out-String
+                [pscustomobject]@{ Code = $LASTEXITCODE; Output = $out; Calls = (Get-Content $log) -join "`n" }
+            }
+        }
+    }
+    AfterAll { Remove-Item -LiteralPath $script:VersionDir -Recurse -Force }
+
+    It 'réserve open-version-pr.ps1 à git-ops' {
+        $data = 'pwsh -NoProfile -File .harness/tools/open-version-pr.ps1 -Version 1.4.0 -Issue 42'
+        (Invoke-Hook -Data (Bash $data 'dev')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (Bash $data 'git-ops')).Decision | Should -Be 'allow'
+    }
+    It 'ouvre une PR qui ne change que la version de l''app' {
+        $r = Invoke-VersionPr '0.10.0'
+        $r.Code | Should -Be 0
+        $r.Output | Should -Match 'homelab/pull/9'
+        $r.Calls | Should -Match 'ref=refs/heads/release/app-0\.10\.0 -f sha=ba5e'
+        $r.Calls | Should -Match 'message=feat\(apps\): update app to 0\.10\.0 \(me/app#42\) -f branch=release/app-0\.10\.0 -f sha=f11e'
+        $sent = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([regex]::Match($r.Calls, 'content=(\S+)').Groups[1].Value))
+        $sent | Should -BeExactly $script:VersionConfig.Replace('0.2.1', '0.10.0')
+        $r.Calls | Should -Not -Match 'merge'
+    }
+    It 'n''écrit rien : <Label>' -ForEach @(
+        @{ Label = 'app pas déployée'; Version = '1.0.0'; Env = @{ FAKE_CONFIG = ''; FAKE_CONFIG_ERROR = 'gh: Not Found (HTTP 404)' }; Code = 0; Text = 'pas déployée' }
+        @{ Label = 'version déjà en place'; Version = '0.2.1'; Env = @{}; Code = 0; Text = 'déploie déjà' }
+        @{ Label = 'PR déjà ouverte'; Version = '0.3.0'; Env = @{ FAKE_OPEN = 'https://github.com/me/homelab/pull/8' }; Code = 0; Text = 'pull/8' }
+        @{ Label = 'version plus ancienne'; Version = '0.1.9'; Env = @{}; Code = 1; Text = 'plus récente' }
+        @{ Label = 'homelab illisible'; Version = '0.3.0'; Env = @{ FAKE_HOMELAB = 'absent' }; Code = 1; Text = 'illisible' }
+        @{ Label = 'fichier illisible, sans 404'; Version = '0.3.0'; Env = @{ FAKE_CONFIG = ''; FAKE_CONFIG_ERROR = 'gh: Bad gateway (HTTP 502)' }; Code = 1; Text = 'illisible' }
+        @{ Label = 'aucune ligne version'; Version = '0.3.0'; Env = @{ FAKE_CONFIG = "chart: 0.1.0`n" }; Code = 1; Text = 'une seule ligne' }
+        @{ Label = 'images en échec'; Version = '0.3.0'; Env = @{ FAKE_RUN = '[{"status":"completed","conclusion":"failure","url":"https://run"}]' }; Code = 1; Text = 'a échoué' }
+        @{ Label = 'images pas encore publiées'; Version = '0.3.0'; Env = @{ FAKE_RUN = '[{"status":"in_progress","conclusion":"","url":"https://run"}]' }; Code = 1; Text = 'pas encore publiées' }
+        @{ Label = 'images jamais lancées'; Version = '0.3.0'; Env = @{ FAKE_RUN = '[]' }; Code = 1; Text = 'aucun passage' }
+        @{ Label = 'préversion'; Version = '0.3.0-rc.1'; Env = @{}; Code = 1; Text = 'Version' }
+    ) {
+        $r = Invoke-VersionPr $Version $Env
+        $r.Code | Should -Be $Code
+        $r.Output | Should -Match $Text
+        $r.Calls | Should -Not -Match 'POST|PUT|pr create'
+    }
+    It 'ne touche pas à une branche déjà là' {
+        $r = Invoke-VersionPr '0.3.0' @{ FAKE_BRANCH = '1' }
+        $r.Code | Should -Be 1
+        $r.Calls | Should -Not -Match 'PUT|pr create'
     }
 }
 
@@ -1135,11 +1243,12 @@ Describe 'règles d''information' {
         BeforeAll {
             # Copie jetable du harness, avec un module factice dont le contrôle échoue en disant
             # sur quel dossier il a tourné : aucune dépendance (pnpm, Biome) n'est nécessaire.
-            function New-RootsCopy {
+            function New-RootsCopy([string] $From = (Join-Path $script:Root '.harness')) {
                 $copy = Join-Path ([IO.Path]::GetTempPath()) "harness-roots-$([guid]::NewGuid())"
                 New-Item -ItemType Directory -Force $copy | Out-Null
-                Copy-Item (Join-Path $script:Root '.harness') $copy -Recurse
-                Get-ChildItem (Join-Path $copy '.harness' 'modules') -Directory | Remove-Item -Recurse -Force
+                Copy-Item $From $copy -Recurse
+                # Absent d'un projet sans module : Git ne garde pas un dossier vide.
+                Remove-Item (Join-Path $copy '.harness' 'modules') -Recurse -Force -ErrorAction Ignore
                 $fake = Join-Path $copy '.harness' 'modules' 'fake'
                 New-Item -ItemType Directory -Force $fake | Out-Null
                 @{
@@ -1169,6 +1278,20 @@ Describe 'règles d''information' {
                 $r.Reason | Should -Match 'ran in node'
             }
             finally { Remove-Item $copy -Recurse -Force }
+        }
+        It 'se joue aussi depuis un projet sans dossier de modules' {
+            $source = Join-Path ([IO.Path]::GetTempPath()) "harness-nomodules-$([guid]::NewGuid())"
+            $copy = $null
+            try {
+                New-Item -ItemType Directory -Force $source | Out-Null
+                Copy-Item (Join-Path $script:Root '.harness') $source -Recurse
+                Remove-Item (Join-Path $source '.harness' 'modules') -Recurse -Force -ErrorAction Ignore
+                $copy = New-RootsCopy (Join-Path $source '.harness')
+                New-Item -ItemType Directory -Force (Join-Path $copy 'node') | Out-Null
+                Set-Content (Join-Path $copy 'node' 'a.ts') 'export {};'
+                (Invoke-Stop $copy).Reason | Should -Match 'fake \(node\)'
+            }
+            finally { Remove-Item @($source, $copy | Where-Object { $_ }) -Recurse -Force }
         }
         It 'lance une passe par dossier modifié' {
             $copy = New-RootsCopy
@@ -1873,8 +1996,8 @@ Describe 'doctor : imports d''AGENTS.md' {
         $out = Invoke-WithEnv @{ HARNESS_SKIP_PLUGINS = '1' } {
             pwsh -NoProfile -NonInteractive -File (Join-Path $copy '.harness' 'tools' 'doctor.ps1') -Offline *>&1 | Out-String -Width 400
         }
-        # Un détail long passe à la ligne dans le tableau.
-        $out -replace '\s+', ' ' | Should -Match "imports\s+$Expected"
+        # Un détail long passe à la ligne dans le tableau, même au milieu d'un mot sur une console étroite.
+        $out -replace '\s+' | Should -Match ("imports$Expected" -replace '\\s\+|\s')
     }
 }
 
@@ -2045,7 +2168,8 @@ Describe 'modules installés' {
     }
 }
 
-Describe 'lint infra (module infra)' -Skip:(-not $HasInfra) {
+# Sous Windows seulement, le système des postes : ansible-lint y passe par WSL, et le PATH réduit des faux outils est le sien.
+Describe 'lint infra (module infra)' -Skip:(-not $HasInfra -or -not $IsWindows) {
     BeforeAll {
         # Copie jetable du harness dans un dépôt vide, et de faux outils sur un PATH réduit : les
         # vrais outils ne tournent pas, et un outil absent du PATH l'est vraiment.
@@ -2197,7 +2321,8 @@ exit [int] $code
         $r.Code | Should -Be 0
         @($r.Calls | Where-Object { $_ -match '^tofu fmt -check' }).Count | Should -Be 2
         @($r.Calls | Where-Object { $_ -match '^tofu validate' }).Count | Should -Be 2
-        @($r.Calls | Where-Object { $_ -match '^tflint' }).Count | Should -Be 2
+        # OpenTofu ignore required_version : tflint ne doit pas le réclamer.
+        @($r.Calls | Where-Object { $_ -match '^tflint .*--disable-rule=terraform_required_version' }).Count | Should -Be 2
         $r.Calls | Should -Not -Match 'init'
     }
     It 'tofu validate sans init dit de lancer tofu init, sans le lancer' {

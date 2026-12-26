@@ -108,13 +108,13 @@ backend/
 Pour une app créée avec l'option `auth` de `template-dotnet` ; sans elle, l'API est ouverte.
 
 - **Toute route exige un utilisateur connecté par défaut** (politique de repli). L'accès anonyme se déclare explicitement par `.AllowAnonymous()`.
-- Mode `oidc` : validation du jeton Authentik (`JwtBearer`).
-- Mode `forward-auth` : identité lue dans les en-têtes posés par Authentik. **Ils ne sont fiables qu'à deux conditions, toutes deux nécessaires** :
+- Mode `oidc`, **pas encore essayé avec Authelia** : validation de son jeton d'accès (`JwtBearer`). Il est opaque par défaut : le client enregistré dans la configuration d'Authelia (`homelab`) doit demander des JWT.
+- Mode `forward-auth` : identité lue dans les en-têtes posés par Authelia. **Ils ne sont fiables qu'à deux conditions, toutes deux nécessaires** :
   1. une NetworkPolicy ne laisse que Traefik joindre l'app ;
-  2. **chaque** route de Traefik vers l'app applique le middleware *forward-auth*, dont `authResponseHeaders` liste les cinq en-têtes lus (`X-authentik-uid`, `-name`, `-username`, `-email`, `-groups`) : leurs valeurs remplacent alors celles du client. Une route sans ce middleware (un *webhook* public, par exemple) laisserait un client se déclarer n'importe qui.
+  2. **chaque** route de Traefik vers l'app applique le middleware *forward-auth*, dont `authResponseHeaders` liste les quatre en-têtes lus par `MarbleStudio.Hosting` **0.5.0 ou plus** (`Remote-User`, `Remote-Name`, `Remote-Email`, `Remote-Groups`) : leurs valeurs remplacent alors celles du client. Une version plus ancienne lit d'autres en-têtes, que Traefik laisserait passer : elle ne s'utilise pas dans ce mode. Une route sans ce middleware (un *webhook* public, par exemple) laisserait un client se déclarer n'importe qui.
 - En local, `MarbleStudio.Hosting` connecte un utilisateur fictif (`appsettings.Local.json`, mode `Local`, refusé dans tout autre environnement).
 - **`ICurrentUser`** (fourni par `MarbleStudio.Hosting`) est le seul accès à l'identité : identifiant, email, nom, rôles, permissions. Personne ne lit `HttpContext` ailleurs.
-- **Rôles** : groupes Authentik `<app>-<rôle>` (`factures-admin`…), reçus dans le jeton. **Permissions** : définies par l'app (`Invoices.Read`, `Invoices.Write`…), déclarées avec les rôles qui les donnent dans `Shared/Permissions.cs`, vérifiées sur la route : `.RequirePermission(Permissions.Invoices.Write)`. **Le code ne teste jamais un rôle**, toujours une permission.
+- **Rôles** : groupes Authelia `<app>-<rôle>` (`factures-admin`…), reçus dans le jeton ou dans les en-têtes. **Permissions** : définies par l'app (`Invoices.Read`, `Invoices.Write`…), déclarées avec les rôles qui les donnent dans `Shared/Permissions.cs`, vérifiées sur la route : `.RequirePermission(Permissions.Invoices.Write)`. **Le code ne teste jamais un rôle**, toujours une permission.
 - **Impersonation** : un utilisateur avec la permission `Users.Impersonate` envoie l'en-tête `X-Impersonate-User: <id>`. `ICurrentUser` expose alors l'utilisateur **effectif** et l'utilisateur **réel** ; chaque action est journalisée avec les deux. Une impersonation ne donne jamais la permission d'impersonner.
 
 ## Configuration

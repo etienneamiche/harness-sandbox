@@ -14,6 +14,11 @@ Le skill ne répare rien sans accord. La plupart des fichiers en cause (`.harnes
 
 - Si `.harness/tools/doctor.ps1` n'existe pas, le harness n'est pas installé dans ce dépôt : le dire, citer `copier copy` (README du harness) et s'arrêter.
 - Lancer `pwsh -NoProfile -File .harness/tools/doctor.ps1` par l'outil PowerShell. Ajouter `-Deep` avec l'argument `deep`, ou quand la question porte sur le comportement des hooks (« git-guard ne bloque plus », « les hooks marchent-ils ? ») : ce sont les autotests qui le vérifient.
+- **À la racine `services`** (`scripts/harness-doctor.ps1` existe) : ce script contrôle le poste, la racine et chaque dépôt.
+  - Une question sur l'écosystème ou sur le poste : le lancer, avec les mêmes options `-Deep` et `-Offline`. Il prend plusieurs minutes. Pour un dépôt en écart, relancer son propre doctor depuis son dossier, puis suivre l'étape 2 dans ce dépôt.
+  - Une question sur le harness de la racine elle-même (« mes hooks ne bloquent plus rien » dans cette session) : le doctor du projet, comme ailleurs.
+  - Ses lignes `poste` et `racine` portent leur correction dans leur détail. Un outil manquant se répare par `scripts/setup-workstation.ps1`, à la main de l'utilisateur.
+  - Dans le compte rendu, `<projet>` devient « écosystème », et chaque contrôle porte son niveau (`poste`, `racine` ou le dépôt).
 - **Jamais `-Fix` à ce stade.** Il répare avant qu'on sache ce qui est cassé, et sans l'accord de l'utilisateur.
 - Si le doctor plante (une exception au lieu du tableau), c'est qu'il ne lit pas l'un de ses fichiers d'entrée : `.harness/harness.json` ou `.claude/settings.json`, absent ou en JSON invalide. Lire l'erreur, puis `git status --short -- '<fichier>'` et `git log --oneline -3 -- '<fichier>'`, et traiter le fichier comme un fichier du harness modifié (étape 2).
 - **Doctor vert** (0 échec, 0 avertissement) : le dire en une ligne, et s'arrêter.

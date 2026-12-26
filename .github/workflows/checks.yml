@@ -1,16 +1,22 @@
-# Contrôle ce dépôt (lint, types, build, tests) sur une branche. Lancé par packages.yml sur chaque PR de mise à jour
-# des paquets, ou à la main (onglet Actions).
+# Contrôle ce dépôt : secrets, harness, lint, types, build et tests. Sur chaque PR, et à la main (onglet Actions). GitHub ne
+# lance rien sur les PR qu'ouvre Renovate : packages.yml le fait à sa place.
 # Fichier géré par le harness. Les contrôles vivent dans le workflow réutilisable du harness, épinglé sur sa version.
 name: checks
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions: {}
 
+# Un nouveau commit d'une PR rend les contrôles du précédent inutiles. Un lancement à la main, lui, va à son terme.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   checks:
-    uses: etienneamiche/harness/.github/workflows/check-repo.yml@v0.8.0
+    uses: etienneamiche/harness/.github/workflows/check-repo.yml@v0.9.0
     # Plafond du workflow réutilisable : seul le job qui pose le résultat sur la PR écrit un statut.
     permissions:
       contents: read

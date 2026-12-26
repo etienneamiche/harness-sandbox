@@ -24,4 +24,5 @@ secrets.json
 
 # Outils
 .codegraph/
+.claude/settings.local.json
 # <<< harness

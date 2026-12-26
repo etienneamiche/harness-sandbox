@@ -16,8 +16,8 @@ Le front est généré selon les options de `template-react`. Ce qui existe dans
 | Option | Valeurs | Conséquence |
 |---|---|---|
 | `api` | `openapi` · `none` | `openapi` : client généré par Orval + TanStack Query. `none` : ni l'un ni l'autre ; les données locales vont dans un store Zustand persisté (`localStorage`) |
-| `auth` | `none` · `forward-auth` · `oidc` | La même valeur que le back ; exige `api: openapi`. Avec l'une ou l'autre : utilisateur courant, permissions et impersonation dans `src/app/auth/`. `forward-auth` : Traefik exige une session Authentik avant de servir l'app, donc **ni page de connexion ni jeton dans le front**. `oidc` : `oidc-client-ts` + `react-oidc-context` |
-| `google` | oui / non | Avec `oidc` : bouton « Se connecter avec Google », qui passe par Authentik. **Aucune clé Google dans l'app** |
+| `auth` | `none` · `forward-auth` · `oidc` | La même valeur que le back ; exige `api: openapi`. Les deux dernières, pour une app privée seulement : Authelia n'est pas joignable d'Internet. Avec l'une ou l'autre : utilisateur courant, permissions et impersonation dans `src/app/auth/`. `forward-auth` : Traefik exige une session Authelia avant de servir l'app, donc **ni page de connexion ni jeton dans le front**. `oidc` : `oidc-client-ts` + `react-oidc-context` |
+| `google` | oui / non | **Répondre non** : le bouton « Se connecter avec Google » est sans effet avec Authelia, qui ne propose pas cette connexion. Celle d'une app publique se fait dans son back. **Aucune clé Google dans le front** |
 | `realtime` | `none` · `signalr` | Client SignalR typé dans `src/realtime/`. Exige un backend .NET |
 
 **Le front n'appelle jamais une API tierce** : il passe par le backend de l'app.

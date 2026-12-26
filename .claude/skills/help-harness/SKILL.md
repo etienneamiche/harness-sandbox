@@ -29,7 +29,7 @@ Ce tableau dit où lire, pas quoi répondre. Pour toute question, ouvrir le fich
 | Modules | `.harness/modules/<module>/` : `conventions.md`, `module.json` (`stopChecks` et leurs `roots`, `launch` pour `scripts/launch.ps1`, `structural`) |
 | Conventions | `AGENTS.md` (au projet) importe `.harness/conventions/core.md`, qui importe les conventions communes et celles des modules |
 | Hook Git | `.harness/githooks/pre-commit` (noms de fichiers secrets, chiffrement des `*.sops.yaml`, gitleaks), branché par `core.hooksPath` |
-| Outils | `.harness/tools/` : `doctor`, `post-install`, `write-manifest`, `merge-pr`, `board`, `upstream-diff` ; leur aide par `Get-Help .harness/tools/<outil>.ps1 -Full` |
+| Outils | `.harness/tools/` : `doctor`, `post-install`, `write-manifest`, `merge-pr`, `open-version-pr`, `board`, `upstream-diff` ; leur aide par `Get-Help .harness/tools/<outil>.ps1 -Full` |
 
 **L'enchaînement d'un hook.** Claude Code lance `dispatch.ps1 <Événement>` pour les outils listés dans le `matcher` de `settings.json`. Le moteur charge les règles de cet événement, du cœur et des modules, par ordre de nom. Il écarte celles de `HARNESS_DISABLED_HOOKS`, celles dont `Profiles` ne contient pas le profil actif, et celles dont `Tools` ne couvre pas l'outil appelé. La première règle qui refuse arrête tout : son message commence par `harness/<règle> :`. Une règle `Kind = 'guard'` en erreur refuse par sécurité ; une règle `info` en erreur est ignorée. `agent_type` est absent dans la session principale et présent dans un subagent : c'est ainsi que `git-guard` réserve un geste à `git-ops`.
 

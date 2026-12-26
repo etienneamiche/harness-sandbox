@@ -65,6 +65,8 @@ Rends-moi : le verdict, le nombre de constats par gravité, et l'URL du commenta
 
 ## 5. Rendre compte et proposer la suite
 
+Sauf en mode essai, faire poser par `git-ops` le statut `auditor` du commit revu, que GitHub montre sur la PR et que la protection de `main` exige : `pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <n> -StatusOnly`. Le script relit lui-même le verdict publié : le statut dit vrai, approuvé ou non. S'il échoue, le signaler sans arrêter : `merge-pr.ps1` le pose aussi au moment de fusionner.
+
 Résumer en quelques lignes : verdict, constats bloquants et importants (un par ligne, avec `fichier:ligne`), lien vers le commentaire. Si une branche a été changée à l'étape 3, revenir sur la branche d'origine.
 
 - **`changes`** : proposer de confier les corrections du code à `dev`, et celles de la PR elle-même (issue à lier, description) à `git-ops`, puis de relancer `/audit-pr` (le verdict ne vaut que pour le commit revu).

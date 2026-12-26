@@ -10,7 +10,7 @@ Une release regroupe les features fusionnées depuis la dernière version, et le
 
 Chacun son rôle : la session principale **prépare** (version, changelog, contrôles) et rédige les briefs. **`git-ops`** fait toutes les écritures Git et GitHub : issue, branche, commit, push, PR, fusion, tag, release. Le hook `git-guard` les refuse aux autres. `auditor` relit chaque PR, et l'**utilisateur** valide la version, le changelog et chaque fusion.
 
-**En local** : l'image sur GHCR et la PR de version dans `homelab` (que ArgoCD déploie) arrivent avec la CI, en phase 10. Le compte rendu le rappelle.
+**Ce que la CI fait ensuite** : dans une app, le tag construit les images et les pousse sur GHCR (`images.yml`). `/release` ouvre alors la PR de version dans `homelab`, que l'utilisateur fusionne : ArgoCD déploie à ce moment-là, pas avant.
 
 **Mode essai** : si l'utilisateur demande un essai ou « sans publier », rien ne part sur GitHub et aucune branche n'est créée. Les étapes 1 à 3 se font normalement. La version, la section du changelog, les résultats des contrôles et les briefs qui auraient suivi vont dans le fichier qu'il indique, ou par défaut dans `Join-Path ([IO.Path]::GetTempPath()) "release-vX.Y.Z.md"`, hors du dépôt. À la fin, remettre la copie sur sa branche de départ.
 
@@ -123,6 +123,18 @@ Rends : l'URL de la release.
 
 Si seule l'étape 4 échoue, le tag est publié : ne relancer que `gh release create`.
 
+**La PR de version** (app avec `.github/workflows/images.yml`, sinon passer), une fois la release créée. Appeler `git-ops` :
+
+```
+/release vX.Y.Z : ouvre la PR de version dans homelab, avec cette commande telle quelle (elle attend les images, 8 minutes au plus ; lui laisser 10 minutes, la durée maximale d'une commande) :
+pwsh -NoProfile -File .harness/tools/open-version-pr.ps1 -Version X.Y.Z -Issue <n>
+Rends : sa dernière ligne, telle quelle.
+```
+
+- **Une PR ouverte** : donner son URL à l'utilisateur, qui la fusionne lui-même. Ne pas proposer de le faire. `/audit-pr` peut la relire, depuis `homelab`.
+- **L'app n'est pas déployée**, ou déjà à cette version : rien à faire, le dire.
+- **Les images ont échoué ou tardent** : montrer le passage de `images.yml`. Le script se relance sans risque, une fois les images publiées. La suite (étape 7) n'attend pas.
+
 ## 7. Reporter dans `develop` (gitflow)
 
 `main` porte maintenant la release et son tag, que `develop` doit contenir : sans ça, la release suivante ne trouverait pas le tag dans son historique. `git-ops` ouvre la PR de report :
@@ -154,7 +166,7 @@ Tag : vX.Y.Z sur <sha court> · Release : <URL>
 PR : #<p> (release)<, #<q> (report dans develop)>
 Changelog : <n> entrées (<Added a, Fixed b…>)
 Contrôles : tests <…>, lint <…>, ARCHITECTURE.md <à jour | écart : …>, milestone <…>
-En attente de la phase 10 : image sur GHCR, PR de version dans homelab.
+Déploiement : <PR de version dans homelab : <URL>, à fusionner par toi | app pas déployée | images en échec : <URL> | sans objet>
 ```
 
 En mode essai, rappeler le fichier écrit. Dans tous les cas, remettre la copie sur sa branche de départ (`git switch <branche>`).

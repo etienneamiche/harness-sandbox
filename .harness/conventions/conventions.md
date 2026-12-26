@@ -22,7 +22,7 @@ Valables pour tous les projets, quelle que soit la techno. Les conventions propr
 ```
 frontend/      le front (s'il existe)
 backend/       le back (s'il existe)
-deploy/        Chart.yaml + values.yaml
+deploy/        values.yaml, pour le chart commun de homelab
 docs/          la doc du projet
 docs/adr/      les décisions d'architecture
 scripts/       launch.ps1, et db.ps1 si l'app a une base

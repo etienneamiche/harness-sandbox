@@ -28,8 +28,8 @@ Module `game` du harness, pour les projets issus de `template-game-multi`. S'ajo
 ## Joueurs
 
 - **Invités par défaut** : un pseudo et un jeton émis par le serveur, gardé dans le navigateur. Aucun compte requis pour jouer.
-- **Connexion Authentik en option** (Google compris), pour un profil persistant, des statistiques et un historique.
-- Le jeton d'invité est **un schéma d'authentification à part entière** (enregistré à côté de celui d'Authentik) : la règle « tout endpoint exige un utilisateur connecté » reste vraie, un invité est un utilisateur connecté. `ICurrentUser` indique s'il s'agit d'un invité.
+- **Connexion en option**, par Google, gérée dans le back (Authelia n'est pas joignable d'Internet), pour un profil persistant, des statistiques et un historique.
+- Le jeton d'invité est **un schéma d'authentification à part entière** (enregistré à côté de celui de la connexion) : la règle « tout endpoint exige un utilisateur connecté » reste vraie, un invité est un utilisateur connecté. `ICurrentUser` indique s'il s'agit d'un invité.
 
 ## Persistance (option `postgres`, database-first comme le module dotnet)
 

@@ -1,7 +1,9 @@
 {
   "model": "opus",
   "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "haiku"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
+    "PONYTAIL_DEFAULT_MODE": "full",
+    "PONYTAIL_SUBAGENT_MATCHER": "^(dev|reviewer|auditor|architect|db-ops)$"
   },
   "permissions": {
     "deny": [
@@ -20,6 +22,20 @@
       "Read(./**/*.pfx)",
       "Read(./**/*.p12)",
       "Read(./**/secrets.json)",
+      "Read(./**/keys.txt)",
+      "Read(./**/*.tfstate)",
+      "Read(./**/*.tfstate.*)",
+      "Read(./**/*.tfvars)",
+      "Read(./**/*.tfvars.json)",
+      "Read(./**/*.tfplan)",
+      "Read(./**/kubeconfig)",
+      "Read(./**/kubeconfig.yaml)",
+      "Read(./**/kubeconfig.yml)",
+      "Read(./**/*.kubeconfig)",
+      "Read(./**/*.kubeconfig.yaml)",
+      "Read(./**/*.kubeconfig.yml)",
+      "Read(./**/k3s.yaml)",
+      "Read(~/.kube/**)",
       "Read(~/.ssh/**)",
       "Read(~/.git-credentials)",
       "Read(~/AppData/Roaming/sops/**)",
@@ -47,9 +63,12 @@
   },
   "claudeMdExcludes": ["**/services/CLAUDE.md", "**/services/AGENTS.md"],
   "enabledPlugins": {
-    "ponytail@ponytail": true
+    "ponytail@ponytail": true,
+    "csharp-lsp@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
-    "ponytail": { "source": { "source": "github", "repo": "DietrichGebert/ponytail" } }
+    "ponytail": { "source": { "source": "github", "repo": "DietrichGebert/ponytail" } },
+    "claude-plugins-official": { "source": { "source": "github", "repo": "anthropics/claude-plugins-official" } }
   }
 }

@@ -64,7 +64,8 @@ function Get-HarnessRules([string] $EventName, [hashtable] $Context) {
     # Règles rangées par événement : on ne charge que celles de l'événement courant.
     # Cœur : .harness/hooks/rules/<Événement>/*.ps1 ; modules : .harness/modules/<nom>/rules/<Événement>/*.ps1
     $files = @(Get-ChildItem (Join-Path $PSScriptRoot 'rules' $EventName) -Filter *.ps1 -ErrorAction SilentlyContinue)
-    $files += @(Get-ChildItem (Join-Path $script:ProjectDir '.harness' 'modules' '*' 'rules' $EventName) -Filter *.ps1 -ErrorAction SilentlyContinue)
+    # Le joker va dans le chemin : avec un `*` au milieu et -Filter, Get-ChildItem rendrait le dossier, pas ses fichiers.
+    $files += @(Get-ChildItem (Join-Path $script:ProjectDir '.harness' 'modules' '*' 'rules' $EventName '*.ps1') -File -ErrorAction SilentlyContinue)
     $disabled = @(($env:HARNESS_DISABLED_HOOKS ?? '') -split ',' | ForEach-Object Trim | Where-Object { $_ })
 
     foreach ($file in $files | Sort-Object Name) {
@@ -149,10 +150,22 @@ function Get-HarnessStatePath([string] $SessionId, [string] $Name) {
     Join-Path $dir "$SessionId.$Name.json"
 }
 
+function Get-StructuralPatterns([string] $Dir = $script:ProjectDir) {
+    # Les blocs venus d'un template : motifs du cœur (.harness/structural.txt) et des modules (module.json → structural).
+    # Lus par structural-watch et par upstream-diff.ps1.
+    $list = Join-Path $Dir '.harness' 'structural.txt'
+    $patterns = @(if (Test-Path $list) { Get-Content $list | Where-Object { $_ -and $_ -notmatch '^\s*#' } })
+    foreach ($manifest in Get-ChildItem (Join-Path $Dir '.harness' 'modules' '*' 'module.json') -ErrorAction SilentlyContinue) {
+        try { $patterns += @((Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable)['structural']) }
+        catch { throw "$($manifest.FullName) illisible : $($_.Exception.Message)" }
+    }
+    @($patterns | Where-Object { $_ })
+}
+
 function Get-StringHash([string] $Text) {
     $bytes = [Text.Encoding]::UTF8.GetBytes($Text)
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).Substring(0, 16)
 }
 
 Export-ModuleMember -Function Invoke-HarnessEvent, Get-HarnessProjectDir, Get-Value, ConvertTo-RelativePath,
-    Test-AnyMatch, Get-HarnessStatePath, Get-StringHash
+    Test-AnyMatch, Get-HarnessStatePath, Get-StructuralPatterns, Get-StringHash

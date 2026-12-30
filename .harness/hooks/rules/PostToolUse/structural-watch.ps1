@@ -8,9 +8,7 @@
     Kind     = 'info'
     Run      = {
         param($ctx)
-        $list = Join-Path $ctx.ProjectDir '.harness' 'structural.txt'
-        if (-not (Test-Path $list)) { return }
-        $patterns = @(Get-Content $list | Where-Object { $_ -and $_ -notmatch '^\s*#' })
+        $patterns = @(Get-StructuralPatterns $ctx.ProjectDir)
         $rel = ConvertTo-RelativePath (Get-Value $ctx.ToolInput 'file_path' '')
         if (Test-AnyMatch $rel $patterns) {
             @{ Decision = 'context'; Reason = "'$rel' est un bloc structurel venu d'un template. Si la modification vaut pour tous les projets, proposer à l'utilisateur de la remonter avec /upstream." }

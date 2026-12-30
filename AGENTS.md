@@ -10,4 +10,4 @@ Dépôt jetable pour tester le harness : on y casse des choses volontairement.
 
 Ce fichier appartient au projet. Les règles communes à tous les projets sont importées ci-dessous et gérées par le harness : ne pas les recopier ici.
 
-@.harness/agents/core.md
+@.harness/conventions/core.md

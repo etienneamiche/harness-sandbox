@@ -1,4 +1,5 @@
 #Requires -Version 7.4
+
 <#
 .SYNOPSIS
     Doctor du harness pour ce dépôt : tout est-il en place et fonctionnel ?
@@ -28,10 +29,13 @@ function Add-Result([string] $Item, [string] $State, [string] $Detail = '') {
 }
 
 # --- Version ----------------------------------------------------------------------
-$answers = Get-Content (Join-Path $root '.copier-answers.harness.yml') -Raw
-$version = if ($answers -match '(?m)^_commit:\s*[''"]?([^''"\s]+)') { $Matches[1] } else { '' }
-$source = if ($answers -match '(?m)^_src_path:\s*[''"]?([^''"\s]+)') { $Matches[1] } else { '' }
-if (-not $version) { Add-Result 'version' 'FAIL' '.copier-answers.harness.yml illisible' }
+$versionModule = Join-Path $root '.harness' 'hooks' 'HarnessVersion.psm1'
+$hasVersion = Test-Path -LiteralPath $versionModule
+if ($hasVersion) { Import-Module $versionModule -Force }
+$harness = $hasVersion ? (Get-HarnessSource $root) : @{ Version = ''; Source = '' }
+$version, $source = $harness.Version, $harness.Source
+if (-not $hasVersion) { Add-Result 'version' 'FAIL' '.harness/hooks/HarnessVersion.psm1 absent' }
+elseif (-not $version) { Add-Result 'version' 'FAIL' '.copier-answers.harness.yml illisible' }
 elseif ($Offline -or -not $source) { Add-Result 'version' 'OK' "$version (dernière version non vérifiée)" }
 else {
     $url = $source -replace '^gh:', 'https://github.com/'
@@ -39,18 +43,25 @@ else {
         Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Sort-Object { [version]($_.TrimStart('v')) })
     $latest = $tags | Select-Object -Last 1
     if ($latest) {
-        $cacheDir = Join-Path ([IO.Path]::GetTempPath()) 'claude-harness'
-        New-Item -ItemType Directory -Force $cacheDir | Out-Null
-        @{ version = $latest; checked = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $cacheDir 'latest-version.json')
+        $cache = Get-LatestVersionCache $source
+        New-Item -ItemType Directory -Force (Split-Path $cache) | Out-Null
+        @{ version = $latest } | ConvertTo-Json | Set-Content $cache
     }
     if (-not $latest) { Add-Result 'version' 'WARN' "$version (dépôt source injoignable : $url)" }
-    elseif ($version -eq $latest) { Add-Result 'version' 'OK' "$version (à jour)" }
-    else { Add-Result 'version' 'WARN' "$version, dernière version : $latest (scripts/harness-sync.ps1)" }
+    else {
+        switch (Compare-HarnessVersion $version $latest) {
+            'late' { Add-Result 'version' 'WARN' "$version, dernière version : $latest (scripts/harness-sync.ps1)" }
+            'current' { Add-Result 'version' 'OK' "$version (à jour)" }
+            'ahead' { Add-Result 'version' 'OK' "$version (en avance sur $latest)" }
+            default { Add-Result 'version' 'OK' "$version (version inconnue, dernière version : $latest)" }
+        }
+    }
 }
 
 # --- Intégrité des fichiers du harness -------------------------------------------
 $manifestPath = Join-Path $root '.harness' 'manifest.json'
-if (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
+if (-not (Test-Path (Join-Path $PSScriptRoot 'write-manifest.ps1'))) { Add-Result 'fichiers du harness' 'FAIL' '.harness/tools/write-manifest.ps1 absent (le restaurer par Git)' }
+elseif (-not (Test-Path $manifestPath)) { Add-Result 'fichiers du harness' 'FAIL' 'manifest.json absent (.harness/tools/post-install.ps1)' }
 else {
     $expected = Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable
     $actual = & (Join-Path $PSScriptRoot 'write-manifest.ps1') -Print
@@ -76,10 +87,43 @@ $wired = @($events | Where-Object {
 if ($wired.Count -eq $events.Count) { Add-Result 'hooks Claude Code' 'OK' "$($events.Count) événements branchés" }
 else { Add-Result 'hooks Claude Code' 'FAIL' "non branchés : $(($events | Where-Object { $wired -notcontains $_ }) -join ', ')" }
 
+# Les réglages du poste s'ajoutent à settings.json : ils peuvent couper les hooks, ou une partie des règles.
+$overrides = foreach ($file in (Join-Path $root '.claude' 'settings.local.json'), (Join-Path $HOME '.claude' 'settings.json')) {
+    if (-not (Test-Path $file)) { continue }
+    $local = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable -ErrorAction SilentlyContinue
+    if (-not $local) { continue }
+    $names = @(if ($local.disableAllHooks) { 'disableAllHooks' }) + @('HARNESS_HOOK_PROFILE', 'HARNESS_DISABLED_HOOKS' | Where-Object { $local.env -and $local.env.ContainsKey($_) })
+    if ($names) { "$($names -join ', ') dans $file" }
+}
+if ($overrides) { Add-Result 'garde-fous' 'WARN' "$($overrides -join ' ; ')" }
+else { Add-Result 'garde-fous' 'OK' 'aucun réglage local ne les coupe' }
+
 if ($config.kind -ne 'root') {
     if ($settings.ContainsKey('claudeMdExcludes')) { Add-Result 'claudeMdExcludes' 'OK' 'instructions de la racine exclues' }
     else { Add-Result 'claudeMdExcludes' 'FAIL' 'absent : les instructions de services/ fuiraient dans ce projet' }
 }
+
+# --- Imports d'AGENTS.md : un chemin faux se perd sans signal -----------------------
+# Tous les étages : AGENTS.md, puis chaque fichier Markdown importé. Un import se lit depuis le dossier du fichier qui le
+# porte : une ligne « @fichier.md », ou tout chemin sous .harness/.
+$todo = [System.Collections.Generic.Queue[string]]::new([string[]] @('AGENTS.md'))
+$imports = [System.Collections.Generic.HashSet[string]]::new()
+$lost = [System.Collections.Generic.List[string]]::new()
+while ($todo.Count -and (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) {
+    $from = $todo.Dequeue()
+    # Get-Content rend $null pour un fichier vide.
+    $text = [string] (Get-Content -LiteralPath (Join-Path $root $from) -Raw)
+    foreach ($m in [regex]::Matches($text, '(?m)^@(\.harness/\S+|(?![~/])\S+\.md(?=\s*$))')) {
+        $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
+        $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $lost.Add("$rel (dans $from)") }
+        elseif ($imports.Add($rel) -and $rel -like '*.md') { $todo.Enqueue($rel) }
+    }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) { Add-Result 'imports' 'FAIL' 'AGENTS.md absent : aucune convention chargée (le restaurer par Git)' }
+elseif ($lost) { Add-Result 'imports' 'FAIL' "import d'un fichier absent : $($lost -join ', ')" }
+elseif ('.harness/conventions/core.md' -notin $imports) { Add-Result 'imports' 'FAIL' "AGENTS.md n'importe pas les conventions : ajouter la ligne @.harness/conventions/core.md" }
+else { Add-Result 'imports' 'OK' "$($imports.Count) fichiers importés depuis AGENTS.md" }
 
 # --- Subagents : modèle déclaré conforme à la liste blanche ----------------------
 $agentIssues = foreach ($file in Get-ChildItem (Join-Path $root '.claude' 'agents') -Filter *.md -ErrorAction SilentlyContinue) {
@@ -103,29 +147,63 @@ else { Add-Result 'hook pre-commit' 'WARN' "pas de dépôt Git" }
 
 if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) { Add-Result 'gitleaks' 'FAIL' 'absent : tout commit sera refusé' }
 
+# Outils du lint d'infra : un outil absent fait échouer stop-checks à chaque fin de tour qui
+# touche ses fichiers.
+$infraLint = Join-Path $root '.harness' 'modules' 'infra' 'lint.ps1'
+if (Test-Path $infraLint) {
+    $absent = @(& $infraLint -Missing)
+    if ($absent) { Add-Result 'lint infra' 'WARN' "absents : $(($absent | ForEach-Object { "$($_.Name) ($($_.Hint))" }) -join ' ; ')" }
+    else { Add-Result 'lint infra' 'OK' 'tofu, tflint, kubeconform, yamllint, ansible-lint (WSL)' }
+}
+
 # --- .gitignore -------------------------------------------------------------------
 $gitignore = Join-Path $root '.gitignore'
 $hasBlock = (Test-Path $gitignore) -and ((Get-Content $gitignore -Raw) -match '# >>> harness')
-if (-not $hasBlock -and $Fix) { & (Join-Path $PSScriptRoot 'post-install.ps1') -SkipPlugins | Out-Null; $hasBlock = $true }
+# -SkipManifest : réécrire le manifeste ici masquerait un fichier du harness modifié.
+if (-not $hasBlock -and $Fix) { & (Join-Path $PSScriptRoot 'post-install.ps1') -SkipPlugins -SkipManifest | Out-Null; $hasBlock = $true }
 if ($hasBlock) { Add-Result '.gitignore' 'OK' 'bloc harness présent' } else { Add-Result '.gitignore' 'FAIL' 'bloc harness absent (-Fix)' }
 
 # --- Plugins ----------------------------------------------------------------------
-$registry = Join-Path $HOME '.claude' 'plugins' 'installed_plugins.json'
-$installed = if (Test-Path $registry) { (Get-Content $registry -Raw | ConvertFrom-Json -AsHashtable).plugins } else { @{} }
-$missingPlugins = @(@($settings.enabledPlugins.Keys) | Where-Object {
-    $plugin = $_
-    -not ($installed.ContainsKey($plugin) -and @($installed[$plugin] | Where-Object {
-        $_.scope -eq 'user' -or ($_.projectPath -and [IO.Path]::GetFullPath($_.projectPath) -eq $root)
-    }))
-})
-if ($missingPlugins -and $Fix -and (Get-Command claude -ErrorAction SilentlyContinue)) {
+function Get-MissingPlugin {
+    $registry = Join-Path $HOME '.claude' 'plugins' 'installed_plugins.json'
+    $installed = if (Test-Path $registry) { (Get-Content $registry -Raw | ConvertFrom-Json -AsHashtable).plugins } else { @{} }
+    @($settings.enabledPlugins.Keys) | Where-Object {
+        $plugin = $_
+        -not ($installed.ContainsKey($plugin) -and @($installed[$plugin] | Where-Object {
+            $_.scope -eq 'user' -or ($_.projectPath -and [IO.Path]::GetFullPath($_.projectPath) -eq $root)
+        }))
+    }
+}
+$missingPlugins = @(Get-MissingPlugin)
+$pluginHint = if (Get-Command claude -ErrorAction SilentlyContinue) { '-Fix' } else { 'CLI claude absent du poste' }
+# HARNESS_SKIP_PLUGINS vaut aussi pour -Fix.
+if ($missingPlugins -and $Fix -and -not $env:HARNESS_SKIP_PLUGINS -and (Get-Command claude -ErrorAction SilentlyContinue)) {
     Push-Location $root
-    try { foreach ($p in $missingPlugins) { claude plugin install $p --scope project --json 2>$null | Out-Null } }
-    finally { Pop-Location }
-    $missingPlugins = @()
+    # `claude plugin` réécrit settings.json dans un autre ordre, avec le même contenu : le fichier du harness est remis.
+    $settingsPath = Join-Path $root '.claude' 'settings.json'
+    $settingsBytes = [IO.File]::ReadAllBytes($settingsPath)
+    try {
+        # Un poste neuf ne connaît pas les marketplaces déclarées dans settings.json : sans elles, l'installation échoue.
+        $errors = @(
+            foreach ($m in $settings.extraKnownMarketplaces.Values) {
+                $global:LASTEXITCODE = 0
+                $out = (claude plugin marketplace add $m.source.repo --scope project 2>&1 | Out-String).Trim()
+                if ($LASTEXITCODE) { $out ? $out : "marketplace $($m.source.repo) refusée" }
+            }
+            foreach ($p in $missingPlugins) {
+                (claude plugin install $p --scope project --json 2>$null | Select-Object -Last 1 | ConvertFrom-Json -ErrorAction SilentlyContinue) | Where-Object outcome -eq 'failed' | ForEach-Object message
+            }
+        )
+    }
+    finally { [IO.File]::WriteAllBytes($settingsPath, $settingsBytes); Pop-Location }
+    # Le registre fait foi, pas la réponse de claude.
+    $missingPlugins = @(Get-MissingPlugin)
+    # Une panne réseau fait échouer chaque marketplace avec le même message : une seule fois suffit.
+    $errors = @($errors | Where-Object { $_ } | Select-Object -Unique)
+    $pluginHint = $errors ? ($errors -join ' ; ') : "toujours absents après l'installation"
 }
 if ($env:HARNESS_SKIP_PLUGINS) { Add-Result 'plugins' 'WARN' 'non vérifiés (HARNESS_SKIP_PLUGINS)' }
-elseif ($missingPlugins) { Add-Result 'plugins' 'FAIL' "non installés : $($missingPlugins -join ', ') (-Fix)" }
+elseif ($missingPlugins) { Add-Result 'plugins' 'FAIL' "non installés : $($missingPlugins -join ', ') ($pluginHint)" }
 else { Add-Result 'plugins' 'OK' (@($settings.enabledPlugins.Keys) -join ', ') }
 
 # --- codegraph --------------------------------------------------------------------
@@ -136,8 +214,18 @@ if ($hasIndex) { Add-Result 'codegraph' 'OK' 'index présent' } else { Add-Resul
 # --- Autotests --------------------------------------------------------------------
 if ($Deep) {
     $pester = Invoke-Pester -Path (Join-Path $root '.harness' 'tests') -PassThru -Output None
-    if ($pester.FailedCount -eq 0) { Add-Result 'autotests' 'OK' "$($pester.PassedCount) tests verts" }
-    else { Add-Result 'autotests' 'FAIL' "$($pester.FailedCount) en échec : $(($pester.Failed | Select-Object -First 3 | ForEach-Object ExpandedName) -join ' ; ')" }
+    # Un fichier ou un bloc de tests en erreur (syntaxe, BeforeAll) fait disparaître des tests
+    # sans qu'aucun ne soit compté en échec : il faut le traiter comme un échec.
+    # (Pester marque aussi le fichier en échec quand un test échoue : on cite d'abord les tests.)
+    $brokenContainers = @($pester.Containers | Where-Object { $_.Result -eq 'Failed' -and $_.ErrorRecord })
+    if ($pester.FailedCount -gt 0) {
+        Add-Result 'autotests' 'FAIL' "$($pester.FailedCount) en échec : $(($pester.Failed | Select-Object -First 3 | ForEach-Object ExpandedName) -join ' ; ')"
+    }
+    elseif ($brokenContainers -or $pester.FailedBlocksCount -gt 0) {
+        $why = @($brokenContainers | ForEach-Object { "$(Split-Path $_.Item -Leaf) : $($_.ErrorRecord | Select-Object -First 1)" }) + @($pester.FailedBlocks | ForEach-Object { "bloc $($_.ExpandedPath)" })
+        Add-Result 'autotests' 'FAIL' "tests non exécutés : $($why -join ' ; ')"
+    }
+    else { Add-Result 'autotests' 'OK' "$($pester.PassedCount) tests verts" }
 }
 
 # --- Bilan ------------------------------------------------------------------------

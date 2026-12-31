@@ -15,12 +15,12 @@
 
         $raw = Get-Value $ctx.ToolInput 'file_path' ''
         # Sur POSIX, un lien symbolique est résolu avant `..` : rejeter tout segment `..` avant GetFullPath.
-        if (-not $raw -or $raw -match '(^|[\\/])\.\.([\\/]|$)') { return $deny }
+        if (-not $raw -or $raw -match '(^|[\\/])\.\.([\\/]|$)' -or (-not [IO.Path]::IsPathFullyQualified($raw) -and $ctx.Cwd -match '(^|[\\/])\.\.([\\/]|$)')) { return $deny }
         $temp = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath()))
         $full = [IO.Path]::GetFullPath($raw, $ctx.Cwd)
         $rel = [IO.Path]::GetRelativePath($temp, $full)
         # Un `:` désigne un flux NTFS ; claude-harness garde l'état des hooks (accords, commandes déjà refusées).
-        if ([IO.Path]::IsPathRooted($rel) -or $rel -match '^\.\.?([\\/]|$)|:|^claude-harness([\\/]|$)' -or $rel -notmatch '\.(md|json)$') { return $deny }
+        if ([IO.Path]::IsPathRooted($rel) -or $rel -match '^\.\.?([\\/]|$)|:|^claude-harness[. ]*([\\/]|$)' -or $rel -notmatch '\.(md|json)\z') { return $deny }
         $project = [IO.Path]::GetRelativePath($ctx.ProjectDir, $full)
         if (-not [IO.Path]::IsPathRooted($project) -and $project -notmatch '^\.\.([\\/]|$)') { return $deny }
 

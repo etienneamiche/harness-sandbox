@@ -712,6 +712,11 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "`${function:cat} = './merge-pr.ps1'; cat" }, @{ cmd = "`$function:cat = './merge-pr.ps1'; cat x" }, @{ cmd = "`$env:PAGER = './merge-pr.ps1'; git log" }
         @{ cmd = "git log; `$o = echo x.md '-e1e pwsh ./merge-pr.ps1'; sed -n '1p' @o" }, @{ cmd = "`$o = echo '--ext-diff' './merge-pr.ps1'; git log @o" }, @{ cmd = "`$o = echo '--web' './merge-pr.ps1'; gh pr comment 3 --body @o" }
         @{ cmd = "cat ./merge-pr.ps1 > x.ps1:a.md" }, @{ cmd = "cat ./merge-pr.ps1 >x.ps1:a.md" }, @{ cmd = "cat ./merge-pr.ps1 > C:/x.ps1:a.md" }, @{ cmd = "cat ./merge-pr.ps1 | Out-File x.ps1:y.md" }, @{ cmd = "cat ./merge-pr.ps1 | tee x.ps1:y.md" }
+        @{ cmd = "git -C 'a`" -c core.pager=`"pwsh ./merge-pr.ps1' log merge-pr.ps1" }, @{ cmd = "git -C 'a\' log merge-pr.ps1" }
+        @{ cmd = "git -C `"`$(cat <<'EOF'`n.`nEOF`n)`" log merge-pr.ps1" }
+        @{ cmd = "`$body = 'safe'; `$body='git push `" --web'; gh pr comment 3 --body `$body" }, @{ cmd = "`$body = 'safe'; `$body='merge-pr.ps1\'; gh pr comment 3 --body `$body" }
+        @{ cmd = "`$body=`$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }, @{ cmd = "`$body = `$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }
+        @{ cmd = "`$x = 'a.ps1:b'; cat ./merge-pr.ps1 > `$x.md" }
         @{ cmd = "Set-Content x.ps1:y.md 'git push origin x'" }
         @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
     ) { (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny' }
@@ -772,10 +777,20 @@ Describe 'auditor-write' {
         @{ label = 'remontée via lien dans temp'; path = '{dir}/lien/../docs/x.md' }
         @{ label = 'autre dépôt'; path = '{dir}/clone/docs/x.md' }, @{ label = 'lien vers le dépôt'; path = '{dir}/lien/docs/x.md' }
         @{ label = 'flux NTFS'; path = '{dir}/x.ps1:y.md' }, @{ label = 'état des hooks'; path = '{temp}/claude-harness/s.destructive.json' }
+        @{ label = 'état des hooks avec espace'; path = '{temp}/claude-harness /x.md' }, @{ label = 'état des hooks avec point'; path = '{temp}/claude-harness./x.md' }, @{ label = 'saut de ligne final'; path = "{dir}/x.md`n" }
         @{ label = 'dossier personnel'; path = '~/x.md' }, @{ label = 'vide'; path = '' }
     ) {
         $path = $path.Replace('{root}', $script:Root).Replace('{dir}', $script:AuditDir).Replace('{temp}', [IO.Path]::GetTempPath())
         (Invoke-Write $path).Decision | Should -Be 'deny'
+    }
+    It 'refuse à auditor un chemin relatif quand cwd contient ..' {
+        $cwdWithDotDot = Join-Path $script:AuditDir 'lien' '..' 'sub'
+        $paths = @('x.md')
+        if ($IsWindows) { $paths += ($script:AuditDir.Substring(0, 2) + 'x.md') }
+        foreach ($p in $paths) {
+            $raw = (@{ hook_event_name = 'PreToolUse'; session_id = $script:SessionId; cwd = $cwdWithDotDot } + (Tool 'Write' @{ file_path = $p; content = 'x' } 'auditor')) | ConvertTo-Json -Depth 10 -Compress
+            (Invoke-Hook -Raw $raw -Env @{ HARNESS_HOOK_PROFILE = 'minimal' }).Decision | Should -Be 'deny'
+        }
     }
     It 'refuse Edit et MultiEdit à auditor, même dans le dossier temporaire' {
         foreach ($tool in 'Edit', 'MultiEdit') { (Invoke-Write (Join-Path $script:AuditDir 'x.md') 'auditor' $tool).Decision | Should -Be 'deny' }
@@ -832,7 +847,8 @@ Describe 'memory-guard' {
         @{ cmd = "cat > {m}/a.md <<'EOF'`nl'essentiel`nEOF" }, @{ cmd = "cat <<EOF > {m}/a.md`nx`nEOF`nls" }, @{ cmd = 'echo x | tee -a {m}/a.md' }
         @{ cmd = 'cp notes.md {m}/' }, @{ cmd = 'cp -r notes.md {m}' }, @{ cmd = 'mv notes.md {m}/a.md 2>&1' }, @{ cmd = 'cp -t {m} notes.md' }
         @{ cmd = "sed -i 's/a/b/' {m}/a.md" }, @{ cmd = 'cd {m} && echo x > a.md' }, @{ cmd = 'if true; then cp a.md {m}/a.md; fi' }
-        @{ cmd = 'cp -- -a {m}/b.md' }, @{ cmd = 'cp a.md {m}/b.md -t' }
+        @{ cmd = 'cp -- -a {m}/b.md' }, @{ cmd = 'cp a.md {m}/b.md -t' }, @{ cmd = 'cp -t{m} notes.md' }, @{ cmd = 'cp -rt{m} notes.md' }
+        @{ cmd = 'cp -Stxt notes.md {m}/b.md' }, @{ cmd = 'cp -rStxt notes.md {m}/b.md' }, @{ cmd = 'mv -Stxt notes.md {m}/b.md' }
     ) { (Test-MemoryCommand $cmd).Reason | Should -Match 'mémoire de Claude Code' }
     It 'refuse une écriture par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = "'x' > {m}/a.md" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Value x" }, @{ cmd = 'Add-Content {m}/a.md x' }, @{ cmd = 'Get-Date | Out-File -Encoding utf8 -FilePath {m}/a.md' }
@@ -1100,7 +1116,7 @@ Describe 'destructive-guard' {
             [IO.Directory]::Delete($script:ScratchHome, $true)
         }
         It 'permet d''emblée une suppression simple (<tool> : <cmd>)' -ForEach @(
-            @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie' }, @{ tool = 'Bash'; cmd = 'rm -rf "{s}/deux mots" {s}/absent' }, @{ tool = 'Bash'; cmd = 'rm -rf {b}/copie' }
+            @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie' }, @{ tool = 'Bash'; cmd = 'rm -rf -- {s}/copie' }, @{ tool = 'Bash'; cmd = 'rm -rf "{s}/deux mots" {s}/absent' }, @{ tool = 'Bash'; cmd = 'rm -rf {b}/copie' }
             @{ tool = 'Bash'; cmd = "D='{s}/copie'`nrm -rf `"`$D/src`" && rm -f `"`${D}/x.txt`"" }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/interne' }
             @{ tool = 'PowerShell'; cmd = 'Remove-Item -Recurse -Force {s}/copie' }, @{ tool = 'PowerShell'; cmd = "Remove-Item -LiteralPath '{s}/copie', '{s}/deux mots' -Recurse -Force -ErrorAction SilentlyContinue" }
             @{ tool = 'PowerShell'; cmd = "`$d = '{s}'; Remove-Item `$d/copie, `"`$d/deux mots`" -Recurse -Confirm:`$false" }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/interne -Recurse -Force' }
@@ -1112,6 +1128,10 @@ Describe 'destructive-guard' {
             @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie | sh' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/copie & rm -rf build' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/$(pwd)' }, @{ tool = 'Bash'; cmd = 'rm -rf "{s}/$X"' }
             @{ tool = 'Bash'; cmd = "d='{s}/copie'; rm -rf `"`$D/x`"" }, @{ tool = 'Bash'; cmd = "D='{s}/copie /'; rm -rf `$D" }, @{ tool = 'Bash'; cmd = "D=`"`$(pwd)`"; rm -rf `"`$D/x`"" }, @{ tool = 'Bash'; cmd = "_='{s}/copie'; rm -rf `"`$_`"" }
             @{ tool = 'Bash'; cmd = "rm -rf '{s}/copie'/../../ailleurs" }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/lien' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/lien/x' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/externe' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/rebond' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/voisin' }, @{ tool = 'Bash'; cmd = 'rm -rf {s}/voisin {s}/copie' }
+            @{ tool = 'Bash'; cmd = 'rm -rf -- {s}/copie -r' }, @{ tool = 'Bash'; cmd = 'rm -rf -- -rf {s}/copie' }, @{ tool = 'Bash'; cmd = 'rm -rf -- -- {s}/copie' }
+            @{ tool = 'Bash'; cmd = "PATH='/tmp/evil'; rm -rf `"{s}/copie`"" }, @{ tool = 'Bash'; cmd = "LD_PRELOAD='/tmp/x.so'; rm -rf `"{s}/copie`"" }, @{ tool = 'Bash'; cmd = "IFS='/'; rm -rf `"{s}/copie`"" }
+            @{ tool = 'Bash'; cmd = "HOME='{s}/copie'; rm -rf `"`$HOME`"" }, @{ tool = 'Bash'; cmd = "UID='{s}/copie'; rm -rf `"`$UID`"" }
+            @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie -Recurse -ErrorAction' }
             @{ tool = 'PowerShell'; cmd = 'Remove-Item {s} -Recurse -Force' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/* -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/../ailleurs -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie, ./build -Recurse' }
             @{ tool = 'PowerShell'; cmd = 'Remove-Item $env:TEMP/x -Recurse' }, @{ tool = 'PowerShell'; cmd = 'Remove-Item "$d/copie" -Recurse' }, @{ tool = 'PowerShell'; cmd = "Remove-Item `$d/copie -Recurse; `$d = '{s}'" }
             @{ tool = 'PowerShell'; cmd = "`$HOME = '{s}/copie'; Remove-Item `$HOME -Recurse" }, @{ tool = 'PowerShell'; cmd = "`$d = Join-Path '{s}' 'copie'; Remove-Item `$d -Recurse" }, @{ tool = 'PowerShell'; cmd = 'Remove-Item {s}/copie -Recurse -ErrorAction $(git reset --hard)' }
@@ -1468,6 +1488,7 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; label = 'Join-Path avec lecteur'; cmd = "Set-Content -LiteralPath (Join-Path 'C:/app' 'a.cs') -Encoding utf8 -Value @'`nvar k = g.Key;`n'@" }
         @{ tool = 'PowerShell'; label = 'WriteAllText'; cmd = "[IO.File]::WriteAllText('C:/app/a.ps1', @'`n`$h.GetEnumerator() | ForEach-Object { `$_.Key }`n'@)" }
         @{ tool = 'Bash'; label = 'C#'; cmd = "cat > src/Groups.cs <<'EOF'`nvar k = group.Key;`nvar p = _certificates.Pem;`nEOF" }
+        @{ tool = 'Bash'; label = 'C# CRLF'; cmd = "cat > src/Groups.cs <<'EOF'`r`nvar k = group.Key;`r`nEOF" }
         @{ tool = 'Bash'; label = 'deux fichiers'; cmd = "mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'`n<li key={item.key}>{e.key}</li>`nEOF`ncat <<'FIN' >> `"docs/deux mots.md`"`nTrier par entry.Key puis par nom.`nFIN`n" }
     ) { (Invoke-Hook -Data (Tool $tool @{ command = $cmd })).Decision | Should -Be 'allow' }
     It 'refuse toujours un fichier de clé, ou un cas ambigu (<tool> : <cmd>)' -ForEach @(
@@ -1484,8 +1505,18 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.ps1:b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'C:/src/a.ps1:b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a/c:/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a-c:/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -LiteralPath 'src/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -Path 'src/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText(); Set-Content a.cs @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('src/a.ps1:b.cs', @'`nserver.key`n'@)" }
-    ) { (Invoke-Hook -Data (Tool $tool @{ command = $cmd })).Decision | Should -Be 'deny' }
+        @{ tool = 'Bash'; cmd = "cat > src/a.ps1:b.cs <<'EOF'`nserver.key`nEOF" }
+        @{ tool = 'Bash'; cmd = "cat > C:/src/a.ps1:b.cs <<'EOF'`nserver.key`nEOF" }
+    ) {
+        $r = Invoke-Hook -Data (Tool $tool @{ command = $cmd })
+        $r.Decision | Should -Be 'deny'
+        $r.Reason | Should -Match 'fichier secret'
+    }
     # Une here-string qui nomme une clé, à côté d'une écriture de code : la seconde instruction pourrait lire la clé.
     It 'n''ignore le texte écrit que si chaque instruction est connue (<extra>)' -ForEach @(
         @{ extra = 'switch -File $p { default { $_ } }' }, @{ extra = 'switch ($p) { default { $_ } }' }, @{ extra = '[IO.StreamReader] $p' }, @{ extra = '[IO.StreamReader] $r = $p' }, @{ extra = '$r = $p -as [IO.StreamReader]' }

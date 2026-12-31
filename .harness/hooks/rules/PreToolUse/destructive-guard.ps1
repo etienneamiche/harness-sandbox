@@ -57,7 +57,7 @@ using namespace System.Management.Automation.Language
                 for ($i = 1; $i -lt $elements.Count; $i++) {
                     $element = $elements[$i]
                     if ($element -is [CommandParameterAst]) {
-                        if ($element.ParameterName -in 'ErrorAction', 'EA' -and -not $element.Argument -and $elements[$i + 1] -is [StringConstantExpressionAst]) { $i++; continue }
+                        if ($element.ParameterName -in 'ErrorAction', 'EA' -and -not $element.Argument -and $i + 1 -lt $elements.Count -and $elements[$i + 1] -is [StringConstantExpressionAst]) { $i++; continue }
                         if ($element.ParameterName -eq 'Confirm' -and "$($element.Argument)" -eq '$false') { continue }
                         if ($element.ParameterName -notin 'Recurse', 'Force', 'Path', 'LiteralPath' -or $element.Argument) { return }
                         continue
@@ -76,20 +76,25 @@ using namespace System.Management.Automation.Language
             $variable = '\$(?:\{(?<n>\w+)\}|(?<n>\w+))'
             $word = "(?:'[^']*'|`"(?:[^`"```$\\]|\\[\w. -]|$variable)*`"|[\w./:@%+,=-]+)"
             $unquote = { param([string] $t) if ($t[0] -in '"', "'") { $t.Substring(1, $t.Length - 2) } else { $t } }
+            $reservedBash = '^(?:PATH|IFS|HOME|PWD|OLDPWD|TMPDIR|TEMP|TMP|SHELL|SHELLOPTS|BASHOPTS|BASH_ENV|ENV|CDPATH|GLOBIGNORE|PROMPT_COMMAND|PS[0-4]|FPATH|HISTFILE|HISTCMD|OPTIND|OPTARG|UID|EUID|PPID|BASHPID|GROUPS|RANDOM|SRANDOM|SECONDS|EPOCHSECONDS|EPOCHREALTIME|LINENO|FUNCNAME|DIRSTACK|PIPESTATUS|REPLY|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|SHLVL|USER|LOGNAME|LANG|LC_.*|LD_.*|DYLD_.*|BASH_.*|XDG_.*|POSIXLY_CORRECT|NOCLOBBER|FIGNORE|EXECIGNORE|TIMEFORMAT|TMOUT|COMP_.*|COMSPEC|PATHEXT|SYSTEMROOT|WINDIR|USERPROFILE|APPDATA|LOCALAPPDATA)$'
             $vars = [Collections.Generic.Dictionary[string, string]]::new(); $targets = [Collections.Generic.List[string]]::new()
             foreach ($line in $text -split '\r?\n|;|&&' | ForEach-Object Trim | Where-Object { $_ }) {
                 if ($line -cmatch "^(?<name>[A-Za-z]\w*)=(?<value>$word)`$" -and ($Matches['value'][0] -eq "'" -or -not $Matches['value'].Contains('$'))) {
-                    $vars[$Matches['name']] = & $unquote $Matches['value']
+                    $varName = $Matches['name']
+                    if ($varName -cmatch $reservedBash -or (Test-Path "env:$varName")) { return }
+                    $vars[$varName] = & $unquote $Matches['value']
                     continue
                 }
                 if ($line -cnotmatch "^rm(?:\s+$word)+`$") { return }
+                $endOfOptions = $false
                 foreach ($m in [regex]::Matches($line.Substring(2), $word)) {
                     $path = & $unquote $m.Value
                     if ($m.Value[0] -eq '"') {
                         foreach ($used in [regex]::Matches($path, $variable)) { if (-not $vars.ContainsKey($used.Groups['n'].Value)) { return } }
                         $path = [regex]::Replace($path, $variable, { param($used) $vars[$used.Groups['n'].Value] })
                     }
-                    if ($path -cmatch '^-') { if ($path -cnotmatch '^(-[rRfv]+|--recursive|--force|--)$') { return } }
+                    if (-not $endOfOptions -and $path -ceq '--') { $endOfOptions = $true }
+                    elseif (-not $endOfOptions -and $path -cmatch '^-') { if ($path -cnotmatch '^(-[rRfv]+|--recursive|--force)$') { return } }
                     # Git Bash écrit C:\x sous la forme /c/x.
                     else { $targets.Add($(if ($IsWindows) { $path -replace '^/([a-zA-Z])/', '$1:/' } else { $path })) }
                 }

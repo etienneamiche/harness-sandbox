@@ -63,12 +63,12 @@ using namespace System.Management.Automation.Language
                     # écriture vers un fichier de code, Set-Location ou Join-Path, et chaque variable est simple.
                     $types = 'ScriptBlockAst', 'NamedBlockAst', 'AssignmentStatementAst', 'PipelineAst', 'CommandAst', 'CommandExpressionAst', 'CommandParameterAst',
                         'StringConstantExpressionAst', 'ExpandableStringExpressionAst', 'VariableExpressionAst', 'ParenExpressionAst'
-                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@)(?:[^:]|(?<![\w`$/\\])[a-z]:[\\/])*$codeFile[`"']?\)?$" }
+                    $isCodeFile = { param($target) $target -and $target.Extent.Text -match "^(?!@)(?:[^:]|(?<=^|['`"(])[a-z]:[\\/])*$codeFile[`"']?\)?$" }
                     $writes = 0; $others = 0
                     foreach ($node in $nodes) {
                         if ($node -is [InvokeMemberExpressionAst]) {
                             # Le type et le nom de la méthode sont lus ici, avec l'appel.
-                            if ($node.Extent.Text -match '^\[(System\.)?IO\.File\]::(Write|Append)AllText\(' -and (& $isCodeFile $node.Arguments[0])) { $writes++ } else { $others++ }
+                            if ($node.Extent.Text -match '^\[(System\.)?IO\.File\]::(Write|Append)AllText\(' -and $node.Arguments -and $node.Arguments.Count -gt 0 -and (& $isCodeFile $node.Arguments[0])) { $writes++ } else { $others++ }
                         }
                         elseif ($node -is [TypeExpressionAst]) { if ($node.Parent -isnot [InvokeMemberExpressionAst]) { $others++ } }
                         elseif ($node.GetType().Name -notin $types -or ($node -is [PipelineAst] -and $node.Background)) { $others++ }
@@ -89,9 +89,10 @@ using namespace System.Management.Automation.Language
                             $name = $node.GetCommandName()
                             if ($node.InvocationOperator -ne 'Unknown') { $others++ }
                             elseif ($name -in 'Set-Content', 'Add-Content', 'Out-File') {
+                                $targetParams = @($node.CommandElements | Where-Object { $_ -is [CommandParameterAst] -and $_.ParameterName -in 'Path', 'LiteralPath', 'FilePath' })
                                 $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
-                                $target = foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } }
-                                if (& $isCodeFile $target) { $writes++ } else { $others++ }
+                                $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
+                                if ($targetParams.Count -le 1 -and $target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }
                             }
                             elseif ($name -notin 'Set-Location', 'cd', 'Join-Path') { $others++ }
                         }
@@ -105,8 +106,8 @@ using namespace System.Management.Automation.Language
                 else {
                     # Rien que des `cat > fichier <<'FIN'` à la suite, après un `cd` ou un `mkdir -p` éventuel.
                     $path = '(?:"[\w./:~$@+ \[\]-]+"|[\w./:~$@+-]+)'
-                    $file = "(?:`"[\w./:~`$@+ \[\]-]+$codeFile`"|[\w./:~`$@+-]+$codeFile)"
-                    $write = "cat (?:>>? ?$file <<'(?<d>\w+)'|<<'(?<d>\w+)' >>? ?$file)\n(?<body>(?>(?:(?!\k<d>\r?(?:\n|\z))[^\n]*\n)*))\k<d>(?:\s*\n\s*|\z)"
+                    $file = "(?:`"(?:[a-zA-Z]:/)?[\w./~`$@+ \[\]-]+$codeFile`"|(?:[a-zA-Z]:/)?[\w./~`$@+-]+$codeFile)"
+                    $write = "cat (?:>>? ?$file <<'(?<d>\w+)'|<<'(?<d>\w+)' >>? ?$file)\r?\n(?<body>(?>(?:(?!\k<d>\r?(?:\n|\z))[^\n]*\n)*))\k<d>(?:\s*\r?\n\s*|\z)"
                     $written = [regex]::Match($cmd, "\A\s*(?:(?:cd|mkdir -p) $path\s*(?:&&|;|\n)\s*)*(?:$write)+\z")
                     foreach ($body in $written.Groups['body'].Captures) { & $hideProperties $body.Index $body.Value }
                 }

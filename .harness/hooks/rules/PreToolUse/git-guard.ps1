@@ -403,19 +403,28 @@
                 $words = @(for ($k = 0; $k -lt $command.Words.Count; $k++) {
                         $word = $command.Words[$k]
                         if (-not $word.Parts.Count -and $word.Text -match '^[12*&]?>>?(&[12]|/dev/null|\$null|([a-z]:)?[\w./~-]+\.(md|markdown|txt))$') { continue }
-                        if ($word.Text -match '^[12*&]?>>?$' -and $k + 1 -lt $command.Words.Count -and $command.Words[$k + 1].Text -match "^(/dev/null|\`$null)`$|$textFile") { $k++; continue }
+                        if ($word.Text -match '^[12*&]?>>?$' -and $k + 1 -lt $command.Words.Count) {
+                            $nextWord = $command.Words[$k + 1]
+                            if ($nextWord.Text -match '^(/dev/null|\$null)$' -or ($nextWord.Text -match $textFile -and $nextWord.Plain -notmatch '\$(?!env:(?:TEMP|TMP)[\\/])' -and -not @($nextWord.Parts | Where-Object { $_.Raw -match '^"?\$' }).Count)) { $k++; continue }
+                        }
                         $word
                     })
                 if (-not $words.Count) { return $false }
                 $isLiteral = $words[-1].Parts.Count -eq 1 -and $words[-1].Plain -eq $words[-1].Lead
                 if ($pwsh) {
                     # Une chaîne seule, qui s'affiche ; $x = '…' ; $x = <commande>, dont la commande est lue ensuite.
-                    if ($words.Count -eq 1 -and $isLiteral -and $words[0].Lead -match '^(\$\w+=)?$') { continue }
+                    if ($words.Count -eq 1 -and $isLiteral -and $words[0].Lead -match '^(?:(?<v>\$\w+)=)?$') {
+                        if ($Matches['v']) {
+                            [void] $literals.Remove($Matches['v'])
+                            if (-not (Test-Recut $words[0]) -and -not @($words[0].Parts | Where-Object { $_.Raw -match '^"?\$' }).Count) { [void] $literals.Add($Matches['v']) }
+                        }
+                        continue
+                    }
                     if ($words.Count -ge 3 -and $words[0].Text -match '^\$\w+$' -and -not $words[0].Parts.Count -and $words[1].Plain -eq '=') {
                         $variable = $words[0].Text; $words = @($words | Select-Object -Skip 2)
                         [void] $literals.Remove($variable)
                         if ($words.Count -eq 1 -and $isLiteral -and $words[0].Lead -eq '') {
-                            if (-not (Test-Recut $words[0])) { [void] $literals.Add($variable) }
+                            if (-not (Test-Recut $words[0]) -and -not @($words[0].Parts | Where-Object { $_.Raw -match '^"?\$' }).Count) { [void] $literals.Add($variable) }
                             continue
                         }
                     }
@@ -436,7 +445,7 @@
                         break
                     }
                     'git' {
-                        while ($words.Count -gt 3 -and $words[1].Text -ceq '-C' -and $words[2].Plain -match '^[\w./:\\-]*$') { $words = @($words[0]) + @($words | Select-Object -Skip 3) }
+                        while ($words.Count -gt 3 -and $words[1].Text -ceq '-C' -and $words[1].Plain -match $safe -and -not (Test-Recut $words[1]) -and $words[2].Plain -match '^[\w./:\\-]*$' -and -not @($words[2].Parts | Where-Object { $_.Raw -match '^(@|"?\$)' }).Count -and -not (Test-Recut $words[2])) { $words = @($words[0]) + @($words | Select-Object -Skip 3) }
                         if ($words.Count -lt 2) { $false; break }
                         $show = '--|--stat|--shortstat|--numstat|--name-only|--name-status|--no-color|-p|--patch|-U\d+|--unified=\d+'
                         $flags, $values = switch -CaseSensitive ($words[1].Text) {

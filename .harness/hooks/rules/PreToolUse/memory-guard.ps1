@@ -63,7 +63,8 @@
                         if ($words[$i] -eq '--') { $endOfOptions = $true; continue }
                         if ($words[$i] -cmatch '(?s)^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
                         elseif ($bash -and $words[$i] -match '^-') {
-                            if ($words[$i] -cin '-t', '--target-directory' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
+                            if ($words[$i] -cmatch '(?s)^-[a-su-zA-RT-Z]*t(.+)') { $named['destination'] = $Matches[1] }
+                            elseif ($words[$i] -cmatch '^(-[a-su-zA-RT-Z]*t|--target-directory)$' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
                         }
                         elseif (-not $bash -and $words[$i] -match '(?s)^-(?<p>[a-zA-Z]\w*)(?::(?<v>.*))?$') {
                             $paramName = $Matches['p']

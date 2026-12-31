@@ -104,26 +104,57 @@ if ($config.kind -ne 'root') {
 }
 
 # --- Imports d'AGENTS.md : un chemin faux se perd sans signal -----------------------
-# Tous les étages : AGENTS.md, puis chaque fichier Markdown importé. Un import se lit depuis le dossier du fichier qui le
-# porte : une ligne « @fichier.md », ou tout chemin sous .harness/.
-$todo = [System.Collections.Generic.Queue[string]]::new([string[]] @('AGENTS.md'))
-$imports = [System.Collections.Generic.HashSet[string]]::new()
-$lost = [System.Collections.Generic.List[string]]::new()
-while ($todo.Count -and (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) {
-    $from = $todo.Dequeue()
-    # Get-Content rend $null pour un fichier vide.
-    $text = [string] (Get-Content -LiteralPath (Join-Path $root $from) -Raw)
-    foreach ($m in [regex]::Matches($text, '(?m)^@(\.harness/\S+|(?![~/])\S+\.md(?=\s*$))')) {
-        $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
-        $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
-        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $lost.Add("$rel (dans $from)") }
-        elseif ($imports.Add($rel) -and $rel -like '*.md') { $todo.Enqueue($rel) }
+# Tous les étages : le fichier d'entrée, puis chaque fichier Markdown importé. Un import se lit depuis le dossier du
+# fichier qui le porte : une ligne « @fichier.md », ou tout chemin sous .harness/.
+function Read-Imports([string] $Entry) {
+    $todo = [System.Collections.Generic.Queue[string]]::new()
+    if (Test-Path -LiteralPath (Join-Path $root $Entry)) { $todo.Enqueue($Entry) }
+    $imports = [System.Collections.Generic.HashSet[string]]::new()
+    $lost = [System.Collections.Generic.List[string]]::new()
+    while ($todo.Count) {
+        $from = $todo.Dequeue()
+        # Get-Content rend $null pour un fichier vide.
+        $text = [string] (Get-Content -LiteralPath (Join-Path $root $from) -Raw)
+        foreach ($m in [regex]::Matches($text, '(?m)^@(\.harness/\S+|(?![~/])\S+\.md(?=\s*$))')) {
+            $file = [IO.Path]::GetFullPath((Join-Path $root (Split-Path $from) $m.Groups[1].Value))
+            $rel = [IO.Path]::GetRelativePath($root, $file) -replace '\\', '/'
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $lost.Add("$rel (dans $from)") }
+            elseif ($imports.Add($rel) -and $rel -like '*.md') { $todo.Enqueue($rel) }
+        }
     }
+    @{ Files = $imports; Lost = $lost }
+}
+$main = Read-Imports 'AGENTS.md'
+$lost = @($main.Lost)
+# Modules chargés par leur dossier : Claude Code y lit <dossier>/CLAUDE.md, qui importe l'AGENTS.md du projet.
+$unloaded, $twice = @(), @()
+foreach ($folder in $config.folderModules.Keys | Sort-Object) {
+    if (-not (Test-Path -LiteralPath (Join-Path $root $folder) -PathType Container)) { continue }
+    $module = $config.folderModules[$folder]
+    $conventions = ".harness/modules/$module/conventions.md"
+    $own = Read-Imports "$folder/CLAUDE.md"
+    $lost += $own.Lost
+    if ($conventions -notin $own.Files -and $conventions -notin $main.Files) {
+        $unloaded += "conventions $module jamais chargées : $folder/CLAUDE.md doit importer AGENTS.md, et $folder/AGENTS.md porter la ligne @../$conventions"
+    }
+    $twice += @($own.Files | Where-Object { $_ -in $main.Files } | ForEach-Object { "$_ (AGENTS.md et $folder/)" })
 }
 if (-not (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md'))) { Add-Result 'imports' 'FAIL' 'AGENTS.md absent : aucune convention chargée (le restaurer par Git)' }
 elseif ($lost) { Add-Result 'imports' 'FAIL' "import d'un fichier absent : $($lost -join ', ')" }
-elseif ('.harness/conventions/core.md' -notin $imports) { Add-Result 'imports' 'FAIL' "AGENTS.md n'importe pas les conventions : ajouter la ligne @.harness/conventions/core.md" }
-else { Add-Result 'imports' 'OK' "$($imports.Count) fichiers importés depuis AGENTS.md" }
+elseif ('.harness/conventions/core.md' -notin $main.Files) { Add-Result 'imports' 'FAIL' "AGENTS.md n'importe pas les conventions : ajouter la ligne @.harness/conventions/core.md" }
+elseif ($unloaded) { Add-Result 'imports' 'FAIL' ($unloaded -join ' ; ') }
+elseif ($twice) { Add-Result 'imports' 'WARN' "chargé deux fois, à la racine et par le dossier : $($twice -join ', ')" }
+else { Add-Result 'imports' 'OK' "$($main.Files.Count) fichiers importés depuis AGENTS.md" }
+
+# --- Spécificités du projet : section d'AGENTS.md vide, ou jamais remplie ---------
+$agentsFile = Join-Path $root 'AGENTS.md'
+$agentsText = (Test-Path -LiteralPath $agentsFile) ? [string] (Get-Content -LiteralPath $agentsFile -Raw) : ''
+if ($agentsText -match '(?ms)^## Spécificités de ce projet[ \t]*\r?$(.*?)(?=^## |\z)') {
+    if (-not $Matches[1].Trim() -or $Matches[1].Contains('*À compléter : ce qui distingue ce projet')) {
+        Add-Result 'spécificités' 'WARN' "section « Spécificités de ce projet » d'AGENTS.md à remplir : domaine, contraintes, pièges connus"
+    }
+    else { Add-Result 'spécificités' 'OK' "section remplie dans AGENTS.md" }
+}
 
 # --- Subagents : modèle déclaré conforme à la liste blanche ----------------------
 $agentIssues = foreach ($file in Get-ChildItem (Join-Path $root '.claude' 'agents') -Filter *.md -ErrorAction SilentlyContinue) {

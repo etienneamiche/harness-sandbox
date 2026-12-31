@@ -34,10 +34,10 @@ scripts/       launch.ps1, et db.ps1 si l'app a une base
 
 ## Branches, PR et commits
 
-- **Branches** : `feature/<n>-<slug>`, `fix/<n>-<slug>`, `release/x.y.z`, `hotfix/x.y.z`, où `<n>` est le numéro d'issue. Une mise à jour du harness par `copier update` : `chore/harness-vX.Y.Z`, liée à son issue comme toute PR.
+- **Branches** : `main` est la seule branche permanente. Chaque changement a sa branche courte, créée depuis `main` : `feature/<n>-<slug>`, `fix/<n>-<slug>` (correctif urgent compris) ou `release/x.y.z`, où `<n>` est le numéro d'issue. Une version est un tag `vX.Y.Z` sur `main`. Une mise à jour du harness par `copier update` : `chore/harness-vX.Y.Z`, liée à son issue comme toute PR.
 - **Une PR = une issue**, cible : moins de 1 500 lignes modifiées (hors fichiers générés et lockfiles). Au-delà, l'issue est probablement à découper : le signaler. Seule exception, une PR de mise à jour des paquets ouverte par Renovate n'a pas d'issue : son message de fusion porte le numéro de la PR.
-- **Fusion en squash** : un commit par feature dans la branche cible. Son message est **en anglais, en Conventional Commits**, et toujours **donné explicitement à la fusion** : sans ça, GitHub reprendrait le titre de la PR, qui est en français.
-- **Toute fusion passe par `.harness/tools/merge-pr.ps1`** (réservé à `git-ops`) : `-Pr 42 -Subject "feat(api): add PDF export for invoices (#42)"`, ou, en gitflow, `-Strategy merge` pour une branche `release/*` ou `hotfix/*` et pour le report de `main` dans `develop`. Sans gitflow, une release se fusionne en squash, comme une feature. Le script vérifie la revue `auditor` et ne fusionne que le commit revu. `gh pr merge` direct est refusé par `git-guard`.
+- **Fusion en squash** : un commit par PR dans `main`, release comprise. Son message est **en anglais, en Conventional Commits**, et toujours **donné explicitement à la fusion** : sans ça, GitHub reprendrait le titre de la PR, qui est en français.
+- **Toute fusion passe par `.harness/tools/merge-pr.ps1`** (réservé à `git-ops`) : `-Pr 42 -Subject "feat(api): add PDF export for invoices (#42)"`. Le script vérifie la revue `auditor` et ne fusionne que le commit revu. `gh pr merge` direct est refusé par `git-guard`.
 - **Commits** : Conventional Commits, en anglais, numéro d'issue en fin de titre.
   - Types : `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `revert`.
   - Scope : la brique concernée (`web`, `api`, `db`, `deploy`, `harness`…).
@@ -78,6 +78,7 @@ scripts/       launch.ps1, et db.ps1 si l'app a une base
 - **API** : les erreurs suivent **Problem Details** (RFC 9457), avec un `type`, un `title`, un `status` et, pour la validation, le détail par champ.
 - **Validation à la frontière** : chaque entrée externe est validée à son arrivée. Le code interne fait confiance aux données déjà validées.
 - **Pas d'exception pour un cas prévu** (introuvable, refusé, invalide) : un résultat explicite.
+- **Une donnée absente, partielle ou en erreur s'affiche comme inconnue**, jamais comme saine, vide ou à zéro, et un test le vérifie.
 - **Front** : une *error boundary* par zone d'écran, des messages compréhensibles par l'utilisateur, jamais une trace technique.
 - Les erreurs inattendues remontent au service `feedback` quand il existe.
 

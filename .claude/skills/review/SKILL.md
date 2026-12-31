@@ -14,13 +14,13 @@ Le circuit d'une feature est `/feature` → **`/review`** (autant de fois que n�
 
 ## 1. Délimiter ce qui est relu
 
-- **Base** : `develop` s'il existe sur le dépôt distant (`git ls-remote --heads origin develop`), sinon `main`. Puis `git fetch origin <base>`.
+- **Base** : `main`. D'abord `git fetch origin main`.
 - **Par défaut, tout ce que la branche change** :
-  - les commits pas encore fusionnés : `git diff origin/<base>...HEAD` ;
+  - les commits pas encore fusionnés : `git diff origin/main...HEAD` ;
   - les modifications non commitées, indexées ou non : `git diff HEAD` ;
   - les nouveaux fichiers non suivis : `git ls-files --others --exclude-standard`. `git diff` ne les montre pas, et c'est souvent là qu'est le code neuf.
 - **Restreint**, si l'utilisateur le demande : à un chemin (le pathspec `<chemin>` au lieu de `.`), ou à ce qui est indexé (`git diff --cached` seul).
-- Sur `main` ou `develop` sans rien de modifié, il n'y a rien à relire : le dire.
+- Sur `main` sans rien de modifié, il n'y a rien à relire : le dire.
 - **Les fichiers relus**, choisis à partir des seuls noms : `git diff --name-only` sur les mêmes périmètres, et la liste des non suivis. Mettre de côté :
   - chaque fichier de secrets : tout chemin qui correspond à un motif de `secretPaths` sans correspondre à `secretPathsAllow`, dans `.harness/harness.json`. Ce sont les listes de `secret-guard`. Ne pas en dresser une autre de mémoire : elles couvrent aussi les fichiers déchiffrés par sops (`*.dec.yaml`, `*.decrypted.*`), les `.pfx`, les clés SSH…
   - chaque lockfile (`pnpm-lock.yaml`, `packages.lock.json`, `package-lock.json`, `*.lock`) ;
@@ -36,15 +36,15 @@ Le circuit d'une feature est `/feature` → **`/review`** (autant de fois que n�
 Appeler le subagent `reviewer`, **sans paramètre `model`** (le hook `model-guard` le refuse). Il a ses consignes générales. Le brief lui donne le périmètre exact et le contexte qu'il n'a pas :
 
 ```
-Relis le travail en cours de la branche <branche>, base <base>.
+Relis le travail en cours de la branche <branche>, base main.
 Périmètre, avec ces commandes exactement, sans en élargir le pathspec :
-<- commits : git diff origin/<base>...HEAD -- <fichiers ou dossiers relus>
+<- commits : git diff origin/main...HEAD -- <fichiers ou dossiers relus>
  - non commité : git diff HEAD -- <fichiers ou dossiers relus>
  - nouveaux fichiers, à lire en entier : <liste, ou « aucun »>
 | indexé seulement : git diff --cached -- <fichiers ou dossiers relus>>
 Mis de côté, à ne pas ouvrir : <fichiers générés, lockfiles, et « <n> fichier(s) de secrets » sans leur nom, ou « rien »>.
 <Issue #<n> : <titre>. Critères d'acceptation : <liste>. Signale ceux que le diff ne remplit pas.>
-Conventions : AGENTS.md et les fichiers qu'il importe (.harness/conventions/, .harness/modules/<module>/).
+Conventions : AGENTS.md et les fichiers qu'il importe (.harness/conventions/, .harness/modules/<module>/), et frontend/AGENTS.md ou backend/AGENTS.md si le diff touche ce dossier : à lire d'abord, un diff ne les charge pas.
 Pour chaque constat : chemin:ligne, le problème en une phrase, et pourquoi c'en est un (le cas qui casse).
 Classe par gravité. Dix constats au plus : garde les plus importants.
 Si rien d'important, dis-le en une ligne.

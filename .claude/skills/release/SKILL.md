@@ -1,7 +1,7 @@
 ---
 name: release
-description: Publie une version du projet — branche release/x.y.z (ou hotfix/x.y.z), version proposée et CHANGELOG généré par git-cliff depuis les commits, contrôles (tests, lint, ARCHITECTURE.md, milestone), PR revue par /audit-pr, fusion, tag vX.Y.Z et release GitHub, puis report dans develop — toutes les écritures par git-ops. À utiliser dès que l'utilisateur veut sortir, publier, livrer ou taguer une version (« /release », « fais la release », « on sort la 1.4 », « publie une version », « tague la v0.3.0 », « prépare la release », « fais un hotfix », « où en est la release ? »), et pour reprendre une release commencée. Pas pour envoyer une feature en revue (/ship), relire ou fusionner une PR ordinaire (/audit-pr), ni coder une issue (/feature).
-argument-hint: "[x.y.z | hotfix [n° d'issue du bug]] [essai]"
+description: Publie une version du projet — branche release/x.y.z, version proposée et CHANGELOG généré par git-cliff depuis les commits, contrôles (tests, lint, ARCHITECTURE.md, milestone), PR revue par /audit-pr, fusion, tag vX.Y.Z et release GitHub — toutes les écritures par git-ops. À utiliser dès que l'utilisateur veut sortir, publier, livrer ou taguer une version (« /release », « fais la release », « on sort la 1.4 », « publie une version », « tague la v0.3.0 », « prépare la release », « où en est la release ? »), et pour reprendre une release commencée. Pas pour envoyer une feature en revue (/ship), relire ou fusionner une PR ordinaire (/audit-pr), ni coder une issue (/feature).
+argument-hint: "[x.y.z] [essai]"
 ---
 
 # /release
@@ -16,23 +16,20 @@ Chacun son rôle : la session principale **prépare** (version, changelog, contr
 
 ## 1. Situer le dépôt et la release
 
-- **Le circuit** : `git fetch origin --tags`, puis `git ls-remote --heads origin develop`.
-  - `develop` existe : **gitflow**. La release part de `origin/develop`, sa PR va dans `main` et se fusionne en `merge`, puis `main` est reporté dans `develop`.
-  - Pas de `develop` : **`main` seul** (template). La release part de `origin/main`, et sa PR se fusionne en squash.
+- `git fetch origin --tags`. La release part de `origin/main`, et sa PR se fusionne en squash, comme une feature. Un correctif urgent suit le même chemin : `/feature`, puis `/release`.
+- **Un ancien `develop` ?** Si `git ls-remote --heads origin refs/heads/develop` rend une ligne, s'arrêter : le tag serait posé sur un `main` en retard. Donner à l'utilisateur la marche à suivre de `/feature` (étape 2).
 - **Une release inachevée** se reprend au lieu d'en commencer une autre. Ces contrôles se font à chaque `/release`, même sans branche de release : en squash, `merge-pr.ps1` supprime la branche à la fusion. Reprendre au premier qui échoue :
-  1. **La dernière version du changelog est taguée** : la première ligne `## [X.Y.Z]` de `git show origin/main:CHANGELOG.md` a son tag (`git ls-remote --tags origin vX.Y.Z`). Pas de `CHANGELOG.md` sur `main`, ou aucune section versionnée : aucune release n'a encore été faite par `/release`, rien à contrôler ici. Sinon, la release X.Y.Z est fusionnée mais pas taguée : étape 6, avec sa PR (`gh pr list --state merged --head release/X.Y.Z --json number,mergeCommit`, ou `hotfix/X.Y.Z`). **Sans PR de release fusionnée** (CHANGELOG écrit à la main, tags sans `v`…), il n'y a pas de commit à taguer : s'arrêter et montrer l'écart à l'utilisateur, sans rien taguer.
+  1. **La dernière version du changelog est taguée** : la première ligne `## [X.Y.Z]` de `git show origin/main:CHANGELOG.md` a son tag (`git ls-remote --tags origin vX.Y.Z`). Pas de `CHANGELOG.md` sur `main`, ou aucune section versionnée : aucune release n'a encore été faite par `/release`, rien à contrôler ici. Sinon, la release X.Y.Z est fusionnée mais pas taguée : étape 6, avec sa PR (`gh pr list --state merged --head release/X.Y.Z --json number,mergeCommit`). **Sans PR de release fusionnée** (CHANGELOG écrit à la main, tags sans `v`…), il n'y a pas de commit à taguer : s'arrêter et montrer l'écart à l'utilisateur, sans rien taguer.
   2. **Ce tag a sa release GitHub** (`gh release view vX.Y.Z`). Sinon : étape 6, dernière commande.
-  3. **En gitflow, `main` est dans `develop`** (`git merge-base --is-ancestor origin/main origin/develop`). Sinon, le report de la dernière release manque : étape 7. Sans lui, la release suivante ne verrait pas le dernier tag depuis `develop`, et git-cliff remettrait dans le changelog des commits déjà publiés.
-  4. **Aucune branche `release/*` ou `hotfix/*` n'est en cours** : pour chaque branche (`git ls-remote --heads origin 'release/*' 'hotfix/*'`), lire sa PR (`gh pr list --state all --head <branche> --json number,state`) :
-     - `release/*` sans PR : étape 4, à partir du commit du changelog ;
-     - `hotfix/*` sans PR : finir le hotfix (voir *Hotfix*) ;
+  3. **Aucune branche `release/*` n'est en cours** : pour chaque branche (`git ls-remote --heads origin 'release/*'`), lire sa PR (`gh pr list --state all --head <branche> --json number,state`) :
+     - sans PR : étape 4, à partir du commit du changelog ;
      - PR ouverte : étape 5 ;
-     - PR fusionnée : la branche n'est plus en cours, les contrôles 1 à 3 couvrent la suite. Proposer sa suppression, comme à l'étape 7, et continuer.
+     - PR fusionnée : la branche n'est plus en cours, les contrôles 1 et 2 couvrent la suite. Proposer sa suppression (par `git-ops` : le hook la soumet à la confirmation de l'utilisateur), et continuer.
 
   Une reprise à l'étape 5 ou au-delà ne déplace pas la copie : la suite du point 1 ne s'applique qu'à une release qui commence.
-- **La copie de travail** (sauf pour finir un hotfix) doit être propre (`git status --porcelain --untracked-files=all` vide) : la release se prépare sur le code exact de la source, pas sur un travail en cours. Sinon, s'arrêter et le dire. Noter la branche courante (`git branch --show-current`), puis se placer sur la source : `git switch --detach origin/<source>`. **Chaque fois que le skill s'arrête**, en essai comme en vrai, et à la fin de la release, remettre la copie sur cette branche (`git switch <branche>`).
+- **La copie de travail** doit être propre (`git status --porcelain --untracked-files=all` vide) : la release se prépare sur le code exact de `main`, pas sur un travail en cours. Sinon, s'arrêter et le dire. Noter la branche courante (`git branch --show-current`), puis se placer sur `main` : `git switch --detach origin/main`. **Chaque fois que le skill s'arrête**, en essai comme en vrai, et à la fin de la release, remettre la copie sur cette branche (`git switch <branche>`).
 - **git-cliff** : `git cliff --version` et un `cliff.toml` à la racine. Sans eux, s'arrêter : git-cliff s'installe par `winget install orhun.git-cliff`, et `cliff.toml` vient du harness.
-- **Le dernier tag** se lit sur `main`, où il est posé : `git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main`. Aucun tag : c'est la première release. Le contrôle 3 ci-dessus garantit qu'en gitflow, `develop` le contient aussi.
+- **Le dernier tag** se lit sur `main`, où il est posé : `git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main`. Aucun tag : c'est la première release.
 - **Rien à publier** : `git log --oneline --no-merges <tag>..HEAD` est vide. S'arrêter et le dire.
 
 ## 2. Proposer la version et le changelog
@@ -45,9 +42,9 @@ Chacun son rôle : la session principale **prépare** (version, changelog, contr
 
 ## 3. Contrôler avant de publier
 
-Sur le code de la source, où la copie est placée :
+Sur le code de `main`, où la copie est placée :
 
-- **Les tests et le lint** : `scripts/test.ps1` et `scripts/lint.ps1` s'ils existent (`pwsh -NoProfile -File …`). Un échec arrête la release : la correction passe par `/feature`, sur `develop` ou `main`.
+- **Les tests et le lint** : `scripts/test.ps1` et `scripts/lint.ps1` s'ils existent (`pwsh -NoProfile -File …`). Un échec arrête la release : la correction passe par `/feature`.
 - **`ARCHITECTURE.md`** : appeler le subagent `cartographer`, sans paramètre `model`, pour comparer le document au code. Trier ce qu'il rend :
   - **un écart** : un composant, un flux ou une donnée que le document décrit autrement que le code, qu'il omet ou qui n'existe plus. Il bloque la release, car `ARCHITECTURE.md` reflète le code réel à chaque version. La correction passe par sa propre PR, puis `/release` reprend ;
   - **pas un écart** : le texte du modèle, comme le renvoi vers `docs/adr/` quand aucun ADR n'est encore écrit, ou une section vide sur un sujet que le projet n'a pas. Le dire, sans bloquer.
@@ -55,7 +52,7 @@ Sur le code de la source, où la copie est placée :
 
 ## 4. Ouvrir la release
 
-**L'issue de la release** : chaque commit et chaque fusion citent une issue (`(#n)`). Chercher `Release vX.Y.Z` parmi les issues ouvertes (`gh issue list --state open --search "Release vX.Y.Z in:title" --json number,title`), sinon `git-ops` la crée. Son corps reprend la section du changelog. Pour un hotfix, c'est l'issue du bug.
+**L'issue de la release** : chaque commit et chaque fusion citent une issue (`(#n)`). Chercher `Release vX.Y.Z` parmi les issues ouvertes (`gh issue list --state open --search "Release vX.Y.Z in:title" --json number,title`), sinon `git-ops` la crée. Son corps reprend la section du changelog.
 
 **Le changelog** : insérer la section dans `CHANGELOG.md`, juste avant la première version (`## [`). Un `CHANGELOG.md` absent se crée par `git cliff --tag vX.Y.Z -o CHANGELOG.md`, qui écrit aussi l'en-tête et l'historique. Une section `## [Unreleased]` écrite à la main se fusionne dans la nouvelle, avec l'accord de l'utilisateur.
 
@@ -74,13 +71,13 @@ Release vX.Y.Z : <résumé en une phrase>.
 <tests, lint, ARCHITECTURE.md, milestone : ce qui a été lancé et le résultat>
 
 ## Après la fusion
-Tag vX.Y.Z, release GitHub<, report de main dans develop>.
+Tag vX.Y.Z, release GitHub.
 ```
 
 Puis appeler `git-ops`, **sans paramètre `model`** :
 
 ```
-/release vX.Y.Z (<gitflow | main seul>), depuis origin/<source>. La copie est sur origin/<source>, en HEAD détaché.
+/release vX.Y.Z, depuis origin/main. La copie est sur origin/main, en HEAD détaché.
 1. <Issue : gh issue create --title "Release vX.Y.Z" --body-file '<fichier-issue>' | Issue #<n> existante : rien à faire.>
 2. Branche : git switch -c release/X.Y.Z
 3. Ajouter CHANGELOG.md, et aucun autre fichier, puis commiter avec ce message, tel quel : chore(release): prepare vX.Y.Z (#<n>)
@@ -98,12 +95,9 @@ Proposer **`/audit-pr <p>`**. Après un verdict `approve` et l'accord de l'utili
 
 ```
 /release vX.Y.Z : fusionne la PR #<p>, approuvée par auditor, avec cette commande telle quelle :
-<gitflow : pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <p> -Strategy merge
-| main seul : pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <p> -Subject "chore(release): vX.Y.Z (#<n>)">
+pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <p> -Subject "chore(release): vX.Y.Z (#<n>)"
 Si le script refuse, arrête-toi et rapporte le message exact.
 ```
-
-En `main` seul, la release se fusionne en squash, comme une feature : `-Strategy merge` ne vaut que pour le gitflow, où la branche doit garder son historique.
 
 Une demande de changements se corrige sur la branche de release, par un commit de `git-ops`, puis `/audit-pr` repasse.
 
@@ -133,37 +127,15 @@ Rends : sa dernière ligne, telle quelle.
 
 - **Une PR ouverte** : donner son URL à l'utilisateur, qui la fusionne lui-même. Ne pas proposer de le faire. `/audit-pr` peut la relire, depuis `homelab`.
 - **L'app n'est pas déployée**, ou déjà à cette version : rien à faire, le dire.
-- **Les images ont échoué ou tardent** : montrer le passage de `images.yml`. Le script se relance sans risque, une fois les images publiées. La suite (étape 7) n'attend pas.
+- **Les images ont échoué ou tardent** : montrer le passage de `images.yml`. Le script se relance sans risque, une fois les images publiées. Le compte rendu n'attend pas.
 
-## 7. Reporter dans `develop` (gitflow)
-
-`main` porte maintenant la release et son tag, que `develop` doit contenir : sans ça, la release suivante ne trouverait pas le tag dans son historique. `git-ops` ouvre la PR de report :
+## 7. Rendre compte
 
 ```
-gh pr create --base develop --head main --title "Report de vX.Y.Z dans develop" --body-file '<fichier>'
-```
-
-Son corps dit ce qu'elle reporte (la release vX.Y.Z, #<n>), sans `Closes`. Puis `/audit-pr`, et `merge-pr.ps1 -Pr <q> -Strategy merge` avec l'accord de l'utilisateur. Si GitHub signale un conflit, s'arrêter et le montrer : il se résout avec l'utilisateur, sur une branche dédiée.
-
-La branche `release/X.Y.Z` (ou `hotfix/X.Y.Z`) ne sert plus. Proposer sa suppression (`git push origin --delete <branche>`, par `git-ops`) : le hook la soumet à la confirmation de l'utilisateur.
-
-## Hotfix
-
-Un correctif urgent sur la version en production, sans embarquer le travail de `develop`. Il n'existe qu'en gitflow : en `main` seul, un correctif passe par `/feature` puis `/release`.
-
-- **Démarrer** (`/release hotfix <n° du bug>`) : la version est le patch suivant le dernier tag. `git-ops` crée `hotfix/X.Y.Z` depuis `origin/main` (`git switch --no-track -c hotfix/X.Y.Z origin/main` : sans `--no-track`, elle suivrait `main`, et un simple `git push` pourrait y écrire), puis la pousse (`git push -u origin hotfix/X.Y.Z`). Le skill s'arrête là : le correctif se code sur cette branche, avec son test (par `dev`), puis `/review`.
-- **Finir** (`/release` sur `hotfix/*`) : comme une release, mais la copie reste sur la branche du hotfix, sans HEAD détaché, et l'issue est celle du bug.
-  - Un correctif pas encore commité est le seul travail admis dans la copie. Il passe d'abord par `git-ops`, avec ses fichiers un par un et le message `fix(<scope>): <description> (#<bug>)`, sans pousser : git-cliff ne voit que les commits. En mode essai, rien n'est commité, et son entrée s'ajoute à la main dans la section.
-  - Les étapes 2 et 3 suivent, sur la branche du hotfix. Le brief de l'étape 4 n'a ni issue ni branche à créer : il commite le changelog, pousse `hotfix/X.Y.Z` et ouvre la PR vers `main` (`Closes #<bug>`).
-  - Puis tag, release et report dans `develop`, comme une release.
-
-## 8. Rendre compte
-
-```
-**/release vX.Y.Z** (<gitflow | main seul | hotfix>) — <publiée | essai | arrêtée : <raison>>
+**/release vX.Y.Z** — <publiée | essai | arrêtée : <raison>>
 
 Tag : vX.Y.Z sur <sha court> · Release : <URL>
-PR : #<p> (release)<, #<q> (report dans develop)>
+PR : #<p> (release)
 Changelog : <n> entrées (<Added a, Fixed b…>)
 Contrôles : tests <…>, lint <…>, ARCHITECTURE.md <à jour | écart : …>, milestone <…>
 Déploiement : <PR de version dans homelab : <URL>, à fusionner par toi | app pas déployée | images en échec : <URL> | sans objet>

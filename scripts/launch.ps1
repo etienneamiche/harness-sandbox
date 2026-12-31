@@ -52,7 +52,11 @@ $bricks = foreach ($manifest in Get-ChildItem (Join-Path $project '.harness' 'mo
     $launch = (Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable)['launch']
     if (-not $launch) { continue }
     if (-not $launch.command) { Stop-Launch "Le bloc launch de $($manifest.FullName) n'a pas de commande." }
-    $root = @($launch.roots) | Where-Object { Test-Path -LiteralPath (Join-Path $project $_) -PathType Container } | Select-Object -First 1
+    # Un dossier qui n'a que les instructions d'agents posées par le harness n'a pas encore sa brique.
+    $root = @($launch.roots) | Where-Object { Test-Path -LiteralPath (Join-Path $project $_) -PathType Container } | Where-Object {
+        $names = @(Get-ChildItem -LiteralPath (Join-Path $project $_) -Force -Name)
+        -not $names -or ($names | Where-Object { $_ -notin 'AGENTS.md', 'CLAUDE.md' })
+    } | Select-Object -First 1
     if ($root) {
         [pscustomobject]@{
             Name       = $launch.name

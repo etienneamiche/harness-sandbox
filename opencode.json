@@ -1,0 +1,8 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    ".harness/conventions/core.md",
+    ".harness/conventions/conventions.md",
+    ".harness/modules/game/conventions.md"
+  ]
+}

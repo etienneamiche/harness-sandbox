@@ -58,7 +58,7 @@ Revue /audit-pr de la PR #<n> (<url>), passage n° <k>.
 - Issue liée : #<i> (ses critères d'acceptation font partie de la revue) | aucune.
 - Portée : complète | doc | suivi (et pourquoi, en une ligne).
 - Revue précédente : aucune | sur <sha>, verdict <v>. Son texte : <le commentaire précédent>. Portées de toutes les revues précédentes : <complète, doc, suivi…>.
-- Publication : gh pr comment <n> --body-file <fichier> | mode essai : écrire le commentaire dans <chemin>, ne rien publier.
+- Publication : gh pr comment <n> --body-file <fichier> | mode essai : écrire le commentaire dans <chemin d'un .md du dossier temporaire du système>, ne rien publier.
 Suis le guide .claude/skills/audit-pr/references/review-guide.md (portée, méthode, format, marqueur).
 Rends-moi : le verdict, le nombre de constats par gravité, et l'URL du commentaire (ou le chemin du fichier en mode essai).
 ```
@@ -71,9 +71,9 @@ Résumer en quelques lignes : verdict, constats bloquants et importants (un par 
 
 - **`changes`** : proposer de confier les corrections du code à `dev`, et celles de la PR elle-même (issue à lier, description) à `git-ops`, puis de relancer `/audit-pr` (le verdict ne vaut que pour le commit revu).
 - **`approve`** : proposer la fusion, **sans la lancer avant l'accord de l'utilisateur** :
-  - feature ou fix : squash, avec un `-Subject` en anglais, Conventional Commits, terminé par le numéro de l'issue liée (à défaut, celui de la PR) :
+  - squash, avec un `-Subject` en anglais, Conventional Commits, terminé par le numéro de l'issue liée (à défaut, celui de la PR) :
     `pwsh -NoProfile -File .harness/tools/merge-pr.ps1 -Pr <n> -Subject "feat(api): add PDF export for invoices (#42)"`
-  - en gitflow (le dépôt a `develop`), branche `release/*` ou `hotfix/*`, et report de `main` dans `develop` : `-Strategy merge`, sans `-Subject`. Sans gitflow, une release se fusionne en squash, avec un `-Subject`, comme une feature.
+  - seule exception, la PR qui fusionne un ancien `develop` dans `main` : `-Strategy merge`, sans `-Subject`, pour garder l'historique.
   - Une fois l'accord donné, la fusion est confiée à `git-ops` (seul agent autorisé à lancer `merge-pr.ps1`).
   - **Dépôt `homelab`** : ne jamais proposer de fusion par un agent. Fusionner, c'est déployer : l'utilisateur le fait à la main.
 - **Mode essai** : rappeler que rien n'a été publié et indiquer le fichier.

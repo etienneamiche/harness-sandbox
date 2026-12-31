@@ -16,7 +16,8 @@
     Numéro de la PR, dans le dépôt courant.
 
 .PARAMETER Strategy
-    squash (feature, par défaut) ou merge (branche release/* ou hotfix/*, gitflow).
+    squash (par défaut : feature, fix, release), ou merge, seulement pour fusionner un ancien develop
+    dans main en gardant son historique.
 
 .PARAMETER Subject
     Message du commit fusionné, obligatoire en squash : en anglais, Conventional Commits,
@@ -97,7 +98,7 @@ if ($StatusOnly) { Write-Host "merge-pr : statut auditor posé sur $($head.Subst
 if (-not $approved) { Fail "la dernière revue auditor demande des changements ($($verdict.Value)). Corriger puis relancer /audit-pr." }
 
 # 5. La fusion, du commit revu et de lui seul, dans le dépôt de la PR lue.
-# Branche supprimée seulement en squash : une release/* ou un hotfix/* doit encore être fusionné dans develop.
+# Branche supprimée seulement en squash : develop, encore branche par défaut, se supprime à la main.
 $ghArgs = @('pr', 'merge', $Pr, '--repo', $repo, "--$Strategy", '--match-head-commit', $head)
 if ($Strategy -eq 'squash') { $ghArgs += @('--subject', $Subject, '--delete-branch') }
 if ($env:HARNESS_TEST_DRYRUN) { Write-Host "merge-pr (essai) : gh $($ghArgs -join ' ')"; exit 0 }

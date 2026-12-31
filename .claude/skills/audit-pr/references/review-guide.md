@@ -21,12 +21,12 @@ Le brief donne la portée. Elle fixe ce que tu lis et exécutes, pas ton exigenc
 
 ## Méthode
 
-1. **Comprendre l'intention** : `gh pr view <n>` (description), l'issue liée (`gh issue view <i>`) et ses critères d'acceptation, `AGENTS.md`, `ARCHITECTURE.md`, et les conventions des modules (`.harness/conventions/`, `.harness/modules/*/conventions.md`).
+1. **Comprendre l'intention** : `gh pr view <n>` (description), l'issue liée (`gh issue view <i>`) et ses critères d'acceptation, `AGENTS.md`, `ARCHITECTURE.md`, et les conventions des modules (`.harness/conventions/`, `.harness/modules/*/conventions.md`). Un diff ne charge pas celles de `frontend/` et de `backend/` : lis l'`AGENTS.md` de chaque dossier touché, s'il existe, et ce qu'il importe.
 2. **Lire le diff entier** : `gh pr diff <n>`. S'il existe une revue précédente, lis d'abord le diff de suivi et vérifie ses constats (*Portée*, étapes 1 et 2 du suivi). Un passage de suivi suit la section *Portée* à la place de cette *Méthode*.
 3. **Lire autour du diff** : appelants, tests existants, contrats touchés (codegraph d'abord si `.codegraph/` existe). Un changement juste localement peut casser un appelant.
 4. **Exécuter, pas seulement lire**, si la copie locale est sur le commit revu : les tests du projet, le lint, le doctor (`pwsh -NoProfile -File .harness/tools/doctor.ps1`), et tout essai ciblé qui confirme ou infirme un doute (appeler la fonction, rejouer le cas limite, soumettre une commande au vrai hook). Note ce que tu as lancé et le résultat : la section *Méthode* du commentaire le rapporte.
 5. **Vérifier chaque axe** :
-   - **Correction** : logique, cas limites, erreurs, concurrence, valeurs nulles.
+   - **Correction** : logique, cas limites, erreurs, concurrence, valeurs nulles, donnée manquante présentée comme saine.
    - **Sécurité** : entrées non validées, autorisations, secrets, injection, dépendances ajoutées (provenance, version).
    - **Migrations** : compatibles avec la version précédente (on ajoute avant de retirer ; jamais de suppression ou de renommage de colonne dans la même release que le code qui cesse de l'utiliser).
    - **Conventions et architecture** : `AGENTS.md`, modules, `ARCHITECTURE.md`.
@@ -85,6 +85,6 @@ Numérote les constats (B1, I1, M1…) : une revue après corrections s'y réfè
 
 - Le SHA du marqueur est le **SHA complet** du dernier commit de la PR, relu juste avant de publier : `gh pr view <n> --json headRefOid --jq .headRefOid`. S'il a changé pendant la revue, dis-le : la revue ne porte pas sur le dernier commit, et `merge-pr.ps1` la refusera.
 - Le marqueur est la **toute dernière ligne** du commentaire, et il n'apparaît **nulle part ailleurs** : pour parler d'une revue précédente, cite son SHA court et son verdict en clair (« revue `changes` sur `48d6965` »), jamais son marqueur. Un marqueur cité plus haut pourrait être lu comme le verdict.
-- Écris le corps dans un fichier temporaire **hors du dépôt** (par exemple `Join-Path ([IO.Path]::GetTempPath()) "audit-pr-<n>.md"`, en UTF-8), puis : `gh pr comment <n> --body-file <fichier>`.
-- **Mode essai** : écris le commentaire au chemin indiqué par le brief et ne lance pas `gh pr comment`.
+- Écris le corps **avec l'outil `Write`**, jamais par une commande shell, où un texte qui cite une opération réservée peut être refusé. Le fichier est un `.md` du dossier temporaire du système (`[IO.Path]::GetTempPath()`), hors de tout dépôt : `audit-pr-<dépôt>-<n>-<passage>.md`. Une règle du harness refuse tout autre emplacement. Puis : `gh pr comment <n> --body-file <fichier>`.
+- **Mode essai** : écris le commentaire de la même façon, au chemin indiqué par le brief, et ne lance pas `gh pr comment`.
 - Rends à la session principale : le verdict, le nombre de constats par gravité, et l'URL du commentaire (ou le chemin du fichier).

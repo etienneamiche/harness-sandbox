@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Envoie le travail terminé d'une branche en revue. Le skill vérifie les fichiers, les tests et le lint, fait commiter et pousser par git-ops avec un message `type(scope): … (#n)`, ouvre la PR `Closes #n` vers la bonne base (ou met à jour celle qui existe), et passe la carte de l'issue en « En revue ». À utiliser dès que le travail d'une branche est prêt à partir : « ship », « envoie », « pousse et ouvre la PR », « c'est prêt, fais la PR », « on peut passer en revue », et à la fin de /feature. Pas pour fusionner (c'est /audit-pr), ni pour une relecture rapide du diff (c'est /review).
+description: Envoie le travail terminé d'une branche en revue. Le skill vérifie les fichiers, les tests et le lint, fait commiter et pousser par git-ops avec un message `type(scope): … (#n)`, ouvre la PR `Closes #n` vers `main` (ou met à jour celle qui existe), et passe la carte de l'issue en « En revue ». À utiliser dès que le travail d'une branche est prêt à partir : « ship », « envoie », « pousse et ouvre la PR », « c'est prêt, fais la PR », « on peut passer en revue », et à la fin de /feature. Pas pour fusionner (c'est /audit-pr), ni pour une relecture rapide du diff (c'est /review).
 argument-hint: "[n° d'issue] [essai]"
 ---
 
@@ -15,16 +15,16 @@ La session principale prépare et rédige, parce qu'elle connaît l'intention du
 ## 1. Situer la branche et l'issue
 
 - `git branch --show-current`, `git status --porcelain --untracked-files=all`.
-- **Base** : `develop` s'il existe sur le dépôt distant (`git ls-remote --heads origin develop`), sinon `main`.
 - **Issue** : le numéro donné en argument, sinon celui du nom de branche (`feature/<n>-…`, `fix/<n>-…`). À défaut, demander : une PR sans issue liée est refusée par la revue (une PR = une issue). Lire l'issue (`gh issue view <n> --json title,body,state,labels`) : ses critères d'acceptation iront dans la PR.
 - **PR existante** : `gh pr view --json number,url,state,headRefOid,body,comments` sur la branche courante.
-- **Commits pas encore poussés** : `git fetch origin`, puis `git rev-list --count origin/<branche>..HEAD` si la branche existe sur `origin`, sinon `git rev-list --count origin/<base>..HEAD`. Ne pas se fier à `@{u}` : une branche créée par `git switch -c <branche> origin/develop` suit `develop`, et non une branche distante à son nom. Après un essai, ou après un `/ship` interrompu, le travail est déjà commité : l'arbre est propre, mais il reste des commits à envoyer.
+- **Commits pas encore poussés** : `git fetch origin`, puis `git rev-list --count origin/<branche>..HEAD` si la branche existe sur `origin`, sinon `git rev-list --count origin/main..HEAD`. Ne pas se fier à `@{u}` : une branche créée par `git switch -c <branche> origin/main` suit `main`, et non une branche distante à son nom. Après un essai, ou après un `/ship` interrompu, le travail est déjà commité : l'arbre est propre, mais il reste des commits à envoyer.
 
 Selon la branche :
-- **`main` ou `develop`** : ne rien commiter dessus, le push serait refusé et le travail mélangé à la base. Proposer de créer `feature/<n>-<slug>` (ou `fix/…`) à partir de l'état courant : les modifications non commitées suivent la branche (`git switch -c`). Attendre l'accord.
-- **`release/*` ou `hotfix/*`** : ce n'est pas le rôle de `/ship`. Renvoyer vers `/release` s'il existe dans le projet, sinon s'arrêter et le dire.
+- **Un ancien `develop` ?** Sans PR existante, si `git ls-remote --heads origin refs/heads/develop` rend une ligne, s'arrêter avant tout commit : la branche part peut-être de `develop`, et sa PR vers `main` embarquerait tout ce que `develop` a de plus. Donner la marche à suivre de `/feature` (étape 2), avec une exception : la PR de `develop` vers `main` elle-même, sans nouveau commit, que `git-ops` ouvre. Une PR déjà ouverte se met à jour normalement, vers la base qu'elle a.
+- **`main`, ou un ancien `develop`** : ne rien commiter dessus, le push serait refusé et le travail mélangé à la base. Proposer de créer `feature/<n>-<slug>` (ou `fix/…`) à partir de l'état courant : les modifications non commitées suivent la branche (`git switch -c`). Attendre l'accord.
+- **`release/*`** : ce n'est pas le rôle de `/ship`. Renvoyer vers `/release` s'il existe dans le projet, sinon s'arrêter et le dire.
 - **PR fermée ou fusionnée** : s'arrêter et le dire, une nouvelle branche est sans doute nécessaire.
-- **Rien à commiter ni à pousser** : si la PR existe, le dire, et ne mettre à jour que sa description ou sa carte si elles sont en retard. Sinon, ouvrir la PR à partir des commits déjà poussés. Si la branche n'a aucun commit d'avance sur `origin/<base>`, il n'y a rien à envoyer : le dire et s'arrêter.
+- **Rien à commiter ni à pousser** : si la PR existe, le dire, et ne mettre à jour que sa description ou sa carte si elles sont en retard. Sinon, ouvrir la PR à partir des commits déjà poussés. Si la branche n'a aucun commit d'avance sur `origin/main`, il n'y a rien à envoyer : le dire et s'arrêter.
 
 ## 2. Contrôler avant d'envoyer
 
@@ -33,7 +33,7 @@ Le but : que la PR arrive en revue sans surprise.
 - **Les fichiers** : passer en revue la liste de `git status`. Écarter, et signaler, ce qui n'a rien à faire dans un commit : fichier de secrets ou de config locale (`.env*` sauf `.env.example`, `.env.sample`, `.env.template` et `.env.dist`, `*.pem`, `*.key`, `secrets*`), fichier de données (dump, export `*.csv`, base `*.db` ou `*.sqlite` : gitleaks ne les voit pas, et ils peuvent contenir des données personnelles), fichier de travail (`notes.md`, `PLAN.md`, `TODO.md` hors `docs/`), journal, sortie de build, fichier sans rapport avec l'issue. Une donnée de test que la feature ajoute exprès reste, et le compte rendu la signale. Ne jamais ouvrir un fichier de secrets pour vérifier : son nom suffit. En cas de doute, demander plutôt que commiter.
 - **Les tests et le lint** : `scripts/test.ps1` et `scripts/lint.ps1` s'ils existent (`pwsh -NoProfile -File …`). S'ils échouent, s'arrêter : une PR rouge fait perdre une revue. Proposer la correction (par `dev` pour le code, `linter` pour le lint). S'ils n'existent pas, le noter dans la PR (« Comment la vérifier »).
 - **`/review`** : s'il existe dans le projet et n'a pas tourné pendant la session, le proposer avant d'envoyer, sans l'imposer.
-- **La taille** : `git diff --shortstat origin/<base>...HEAD` (après le `fetch` de l'étape 1) plus le travail non commité. Au-delà de 1 500 lignes modifiées, hors fichiers générés et lockfiles, le signaler et proposer un découpage. Cela ne bloque pas.
+- **La taille** : `git diff --shortstat origin/main...HEAD` (après le `fetch` de l'étape 1) plus le travail non commité. Au-delà de 1 500 lignes modifiées, hors fichiers générés et lockfiles, le signaler et proposer un découpage. Cela ne bloque pas.
 - **Une revue déjà approuvée** : la PR existante porte peut-être un verdict `approve` d'`auditor` sur son dernier commit. Pour le savoir, lire les `comments` récupérés à l'étape 1, comme `merge-pr.ps1` : ne retenir que ceux du compte courant (`gh api user --jq .login`), puis le dernier qui contient `auditor: sha=`, et comparer son SHA à `headRefOid`. Ne pas mettre l'ouverture du commentaire HTML dans un filtre `--jq` : `git-guard` le refuse. Le nouveau commit annule l'approbation (`merge-pr.ps1` ne fusionne que le commit revu). Demander `/ship` après une retouche, c'est accepter ce coût : continuer sans redemander, et le dire clairement dans le compte rendu, avec la relance de `/audit-pr` à faire.
 
 ## 3. Rédiger
@@ -63,14 +63,14 @@ Closes #<n>
 Appeler le subagent `git-ops`, **sans paramètre `model`** (le hook `model-guard` le refuse). Brief complet :
 
 ```
-/ship de la branche <branche> (issue #<n>), base <base>.
+/ship de la branche <branche> (issue #<n>), base main.
 1. <Ajouter ces fichiers un par un, et aucun autre : <liste>.
    | Rien à ajouter : le travail est déjà commité.>
    Ne pas ajouter, et laisser tels quels : <fichiers écartés, ou « rien »>.
 2. <Commiter avec ce message, tel quel : <message>
    | Rien à commiter.>
 3. <Pousser : git push -u origin <branche>. | Rien à pousser.>
-4. <PR à créer : gh pr create --base <base> --head <branche> --title "<titre>" --body-file <fichier>
+4. <PR à créer : gh pr create --base main --head <branche> --title "<titre>" --body-file <fichier>
    | PR #<p> existante, description à mettre à jour : gh pr edit <p> --body-file <fichier>
    | PR #<p> existante : rien à faire, le push la met à jour.>
 5. Carte de l'issue en « En revue » : pwsh -NoProfile -File .harness/tools/board.ps1 -Issue <n> -Status 'En revue'

@@ -1,6 +1,7 @@
 {
   "kind": "sandbox",
   "profile": "standard",
+  "folderModules": {"backend": "dotnet", "frontend": "react"},
 
   "allowedAgents": {
     "dev": "opus",
@@ -76,7 +77,11 @@
     "^\\.gitignore$",
     "^\\.gitattributes$",
     "^CLAUDE\\.md$",
+    "^frontend/CLAUDE\\.md$",
+    "^backend/CLAUDE\\.md$",
     "^\\.harness/",
+    "^\\.agents/",
+    "^opencode\\.json$",
     "(^|/)\\.claude/settings(\\.local)?\\.json$",
     "^\\.claude/(agents/|skills/)",
     "^\\.github/workflows/",
@@ -137,10 +142,12 @@
   "docAllow": [
     "^(README|AGENTS|CLAUDE|ARCHITECTURE|ROADMAP|CHANGELOG|STARTUP|CONTRIBUTING|IDEAS)\\.md$",
     "(^|/)README\\.md$",
+    "^(frontend|backend)/AGENTS\\.md$",
     "^docs/",
     "^ideas/",
     "^_template\\.md$",
     "^\\.claude/",
+    "^\\.agents/",
     "^\\.harness/",
     "^\\.github/"
   ],

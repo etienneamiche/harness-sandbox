@@ -20,8 +20,10 @@ param([switch] $Print)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 
 function Get-HarnessFiles {
-    $paths = @('CLAUDE.md', '.claude/settings.json')
-    foreach ($dir in '.harness', '.claude/agents', '.claude/skills') {
+    $paths = @('CLAUDE.md', 'opencode.json', '.claude/settings.json')
+    $config = Get-Content (Join-Path $root '.harness' 'harness.json') -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($folder in $config.folderModules.Keys) { $paths += "$folder/CLAUDE.md" }
+    foreach ($dir in '.harness', '.agents', '.claude/agents', '.claude/skills') {
         $full = Join-Path $root $dir
         if (Test-Path $full) {
             $paths += Get-ChildItem $full -Recurse -File | ForEach-Object {

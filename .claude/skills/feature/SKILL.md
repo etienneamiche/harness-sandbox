@@ -21,22 +21,27 @@ Chacun son rôle : **`git-ops`** crée la branche et déplace la carte, **`dev`*
 ## 2. Situer le dépôt
 
 - `git status --porcelain --untracked-files=all` et `git branch --show-current`.
-- **Base** : `develop` s'il existe sur le dépôt distant (`git ls-remote --heads origin develop`), sinon `main`. Puis `git fetch origin <base>`.
+- **Base** : `main`. D'abord `git fetch origin main`.
+- **Un ancien `develop` ?** Si `git ls-remote --heads origin refs/heads/develop` rend une ligne, s'arrêter : `main` est sans doute en retard, et la feature partirait d'un code ancien. Donner la marche à suivre à l'utilisateur, une seule fois par dépôt :
+  1. fusionner ou fermer les PR ouvertes vers `develop` ;
+  2. sur GitHub, lui-même : faire de `main` la branche par défaut. À faire avant la PR : `Closes #<n>` n'a d'effet que vers la branche par défaut ;
+  3. ouvrir une PR de `develop` vers `main`, liée à une issue, puis `/audit-pr` et la fusionner par `merge-pr.ps1 -Pr <p> -Strategy merge`, pour garder l'historique ;
+  4. sur GitHub, lui-même : supprimer `develop`.
 - **D'abord, le travail non commité**, quelle que soit la suite : si la branche courante n'est pas celle de l'issue et que `git status` n'est pas vide, s'arrêter et le dire. Passer sur une autre branche, qu'elle soit nouvelle ou reprise, emporterait ces modifications en silence et les mélangerait au travail de l'issue. C'est à l'utilisateur de les envoyer, de les mettre de côté ou de les abandonner.
 - **La branche de l'issue existe-t-elle déjà ?** En local : `git branch --list 'feature/<n>-*' 'fix/<n>-*'`. Sur `origin` : `git ls-remote --heads origin 'feature/<n>-*' 'fix/<n>-*'`, car le seul `fetch` de la base ne montre pas une branche poussée depuis un autre clone.
-  - **Oui** : la reprendre. Si elle existe sur `origin`, la récupérer d'abord par `git fetch origin '<branche>'` : sans cela, `git switch` ne la connaît pas et échoue. Puis, si l'on n'est pas déjà dessus, `git switch '<branche>'`. Une branche qui n'existait que sur `origin` devient alors une branche locale, qui suit sa branche distante. Si la branche existe à la fois en local et sur `origin`, comparer avec `git log '<branche>..origin/<branche>'` : du travail poussé depuis un autre clone et absent en local se signale, avant que `dev` ne reparte d'un état ancien. Le travail a peut-être commencé : lire `git log origin/<base>..` et le diff avant de planifier la suite.
+  - **Oui** : la reprendre. Si elle existe sur `origin`, la récupérer d'abord par `git fetch origin '<branche>'` : sans cela, `git switch` ne la connaît pas et échoue. Puis, si l'on n'est pas déjà dessus, `git switch '<branche>'`. Une branche qui n'existait que sur `origin` devient alors une branche locale, qui suit sa branche distante. Si la branche existe à la fois en local et sur `origin`, comparer avec `git log '<branche>..origin/<branche>'` : du travail poussé depuis un autre clone et absent en local se signale, avant que `dev` ne reparte d'un état ancien. Le travail a peut-être commencé : lire `git log origin/main..` et le diff avant de planifier la suite.
   - **Non** : **`git-ops` crée la branche** et déplace la carte :
 
 ```
 /feature de l'issue #<n>.
-1. Crée la branche <type>/<n>-<slug> depuis origin/<base> : git switch --no-track -c <type>/<n>-<slug> origin/<base>
+1. Crée la branche <type>/<n>-<slug> depuis origin/main : git switch --no-track -c <type>/<n>-<slug> origin/main
 2. Carte de l'issue en « En cours » : pwsh -NoProfile -File .harness/tools/board.ps1 -Issue <n> -Status 'En cours'
 Ne pousse rien. Si une étape échoue ou si un hook la refuse, arrête-toi et rapporte le message exact.
 ```
 
   Si seule l'étape 2 échoue (pas de Project sur le compte, réseau…), la branche existe : continuer, et signaler la carte inchangée dans le compte rendu. Le board suit l'avancement, mais il ne doit pas bloquer le travail.
 
-  Le `<slug>` reprend le titre en quelques mots anglais, en minuscules, séparés par des tirets (`feature/42-invoice-pdf-export`). `--no-track` évite que la branche suive `<base>` : un `git push` sans argument pousserait sinon sur la base. En **mode essai**, le brief s'arrête à l'étape 1.
+  Le `<slug>` reprend le titre en quelques mots anglais, en minuscules, séparés par des tirets (`feature/42-invoice-pdf-export`). `--no-track` évite que la branche suive `main` : un `git push` sans argument pousserait sinon sur la base. En **mode essai**, le brief s'arrête à l'étape 1.
 
 ## 3. Proposer un plan court
 

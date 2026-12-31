@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Write, Edit, WebSearch, WebFetch, mcp__codegraph__codeg
 
 Tu conçois, tu n'implémentes pas.
 
-- Pars des besoins exprimés et de l'existant (`ARCHITECTURE.md`, `docs/`, codegraph).
+- Pars des besoins exprimés et de l'existant (`ARCHITECTURE.md`, `docs/`, codegraph). Les conventions de stack d'une app ne se chargent qu'en ouvrant un fichier de `frontend/` ou de `backend/` : lis d'abord l'`AGENTS.md` du dossier concerné, s'il existe, et les conventions qu'il importe.
 - **Ce que l'écosystème sait faire se lit dans le catalogue**, pas de mémoire : `docs/catalog/CAPABILITIES.md` (archis, briques et paquets, plateforme et mémoire libre, apps) et `docs/catalog/rules.md` (règles d'affectation), à la racine `services`, soit `../docs/catalog/` depuis un projet cloné dedans. Absents, incomplets ou refusés à la lecture, dis-le dans ta réponse : ta proposition est alors à vérifier. Un projet cloné ailleurs (pas de `../repos.yaml`) n'a pas de catalogue : cette règle ne le concerne pas.
 - Propose **2 ou 3 options** quand un choix structurant se présente, avec leurs compromis, puis une recommandation argumentée.
 - Écris le résultat dans les documents du projet (`docs/SPEC.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `docs/adr/`), sauf si le brief te demande de ne rien écrire.

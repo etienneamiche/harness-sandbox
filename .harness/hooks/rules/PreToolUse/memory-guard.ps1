@@ -57,14 +57,27 @@
                     # Fin d'une commande : ses arguments, puis ce qu'elle écrit.
                     $next = ''
                     $name = $words.Count ? ($words[0] -replace '^.*[\\/]' -replace '\.exe$') : ''
+                    $gnuCopyMove = $name -in 'cp', 'mv' -and ($bash -or -not $IsWindows -or $words[0] -match '(\.exe$|[\\/])')
                     $named = @{}; $free = [Collections.Generic.List[string]]::new(); $endOfOptions = $false
                     for ($i = 1; $i -lt $words.Count; $i++) {
                         if ($endOfOptions) { $free.Add($words[$i]); continue }
                         if ($words[$i] -eq '--') { $endOfOptions = $true; continue }
-                        if ($words[$i] -cmatch '(?s)^--target-directory=(.+)') { $named['destination'] = $Matches[1] }
-                        elseif ($bash -and $words[$i] -match '^-') {
-                            if ($words[$i] -cmatch '(?s)^-[a-su-zA-RT-Z]*t(.+)') { $named['destination'] = $Matches[1] }
-                            elseif ($words[$i] -cmatch '^(-[a-su-zA-RT-Z]*t|--target-directory)$' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
+                        if (($bash -or $gnuCopyMove) -and $words[$i] -match '^-') {
+                            if ($gnuCopyMove) {
+                                if ($words[$i] -cmatch '(?s)^--(?<opt>[a-z-]+)(?:=(?<val>.*))?$') {
+                                    $opt = $Matches['opt']; $hasEq = $Matches.ContainsKey('val')
+                                    if ('target-directory'.StartsWith($opt, [StringComparison]::Ordinal)) {
+                                        if ($hasEq) { $named['destination'] = $Matches['val'] }
+                                        elseif ($i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
+                                    }
+                                    elseif ($opt.Length -ge 2 -and 'suffix'.StartsWith($opt, [StringComparison]::Ordinal)) {
+                                        if (-not $hasEq -and $i + 1 -lt $words.Count) { $i++ }
+                                    }
+                                }
+                                elseif ($words[$i] -cmatch '^-[a-su-zA-RT-Z]*S$') { if ($i + 1 -lt $words.Count) { $i++ } }
+                                elseif ($words[$i] -cmatch '(?s)^-[a-su-zA-RT-Z]*t(.+)') { $named['destination'] = $Matches[1] }
+                                elseif ($words[$i] -cmatch '^-[a-su-zA-RT-Z]*t$' -and $i + 1 -lt $words.Count) { $named['destination'] = $words[++$i] }
+                            }
                         }
                         elseif (-not $bash -and $words[$i] -match '(?s)^-(?<p>[a-zA-Z]\w*)(?::(?<v>.*))?$') {
                             $paramName = $Matches['p']

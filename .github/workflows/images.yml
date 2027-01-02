@@ -13,7 +13,7 @@ permissions: {}
 
 jobs:
   images:
-    uses: etienneamiche/harness/.github/workflows/publish-app.yml@v0.11.3
+    uses: etienneamiche/harness/.github/workflows/publish-app.yml@v0.11.5
     # Plafond du workflow réutilisable : chacun de ses jobs ne prend que le droit dont il a besoin.
     permissions:
       contents: read

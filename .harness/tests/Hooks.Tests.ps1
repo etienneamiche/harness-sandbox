@@ -689,6 +689,13 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         $text = "`$body = @'`nLancer git push puis merge-pr.ps1`n'@`n"
         (Invoke-Hook -Data (PowerShell "$($text)gh pr comment 3 --body `$body" 'auditor')).Decision | Should -Be 'allow'
         (Invoke-Hook -Data (PowerShell "$($text)Set-Content c.md `$body; gh pr comment 3 --body-file c.md" 'auditor')).Decision | Should -Be 'allow'
+        $crlf = "`$body = @'`r`nLancer git push puis merge-pr.ps1`r`n'@`r`n"
+        (Invoke-Hook -Data (PowerShell "$($crlf)gh pr comment 3 --body `$body" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "gh pr comment 3 --body @'`nLancer git push`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "gh pr comment 3 --body @'`r`nLancer git push`r`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "Set-Content -Path a.md -Value @'`nLancer merge-pr.ps1`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (PowerShell "Out-File -FilePath a.md -InputObject @'`r`nLancer git push`r`n'@" 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (Bash "Set-Content -Path a.md -Value @'`nLancer merge-pr.ps1`n'@" 'auditor')).Decision | Should -Be 'deny'
     }
     # Refusées sur main : ce que la commande lance n'est visible que dans un mot cité, une option ou une variable.
     It 'ne prend pas pour une lecture une commande qui peut lancer un programme (<cmd>)' -ForEach @(
@@ -699,6 +706,15 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "gh extension install merge-pr.ps1" }, @{ cmd = "gh repo edit o/r --description merge-pr.ps1" }, @{ cmd = "gh pr comment 3 --editor --body merge-pr.ps1" }, @{ cmd = "gh pr view 3 --web -q merge-pr.ps1" }
         @{ cmd = "gh pr comment 3 `$o merge-pr.ps1" }, @{ cmd = "cat x`r./merge-pr.ps1" }, @{ cmd = "cat x$([char] 0x85)./merge-pr.ps1" }, @{ cmd = "cat x$([char] 0x2028)./merge-pr.ps1" }
         @{ cmd = "git log `"`$(cat <<'EOF'`n--ext-diff`nEOF`n)`" merge-pr.ps1" }
+        @{ cmd = "sed -n`"`$(cat <<'EOF'`nf`nEOF`n)`" '1p' ./merge-pr.ps1" }
+        @{ cmd = "sed -n '1p'`"`$(cat <<'EOF'`nf`nEOF`n)`" ./merge-pr.ps1" }
+        @{ cmd = "git`"`$(cat <<'EOF'`nfoo`nEOF`n)`" log merge-pr.ps1" }
+        @{ cmd = "git log`"`$(cat <<'EOF'`nfoo`nEOF`n)`" merge-pr.ps1" }
+        @{ cmd = "cat`"`$(cat <<'EOF'`nfoo`nEOF`n)`" ./merge-pr.ps1" }
+        @{ cmd = "cat ./merge-pr.ps1 `"`$(cat <<'EOF'`nf`nEOF`n)`"" }
+        @{ cmd = "cat ./merge-pr.ps1 >`"`$(cat <<'EOF'`nf`nEOF`n)`" a.md" }
+        @{ cmd = "cat ./merge-pr.ps1 > /dev/null`"`$(cat <<'EOF'`nf`nEOF`n)`"" }
+        @{ cmd = "cat ./merge-pr.ps1 | tee -a`"`$(cat <<'EOF'`nfoo`nEOF`n)`" a.md" }
     ) {
         (Invoke-Hook -Data (Bash $cmd 'auditor')).Decision | Should -Be 'deny'
         (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny'
@@ -716,10 +732,24 @@ Describe 'git-guard : lire ou citer une opération réservée n''est pas la lanc
         @{ cmd = "git -C `"`$(cat <<'EOF'`n.`nEOF`n)`" log merge-pr.ps1" }
         @{ cmd = "`$body = 'safe'; `$body='git push `" --web'; gh pr comment 3 --body `$body" }, @{ cmd = "`$body = 'safe'; `$body='merge-pr.ps1\'; gh pr comment 3 --body `$body" }
         @{ cmd = "`$body=`$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }, @{ cmd = "`$body = `$(cat <<'EOF'`ngit push origin x`nEOF`n); gh pr comment 3 --body `$body" }
+        @{ cmd = "`$body = @'`r`ngit push\`r`n'@; gh pr comment 3 --body `$body --title ' --web'" }, @{ cmd = "`$body=@'`ngit push\`n'@; gh pr comment 3 --body `$body --title ' --web'" }
+        @{ cmd = "`$body = @'`n`"git push`n'@; gh pr comment 3 --body `$body" }, @{ cmd = "`$body = @'`r`ngit push`"`r`n'@; gh pr comment 3 --body `$body" }
+        @{ cmd = "gh pr comment 3 --body @'`r`ngit push\`r`n'@ --title ' --web'" }, @{ cmd = "gh pr comment 3 --body @'`r`n`"git push`r`n'@ --title ' --web'" }
+        @{ cmd = "git -C@'`n`n'@ . log merge-pr.ps1" }, @{ cmd = "cat ./merge-pr.ps1 > a.md@'`n`n'@" }
+        @{ cmd = "Set-Content -Path a.md -Value x@'`nmerge-pr.ps1`n'@" }, @{ cmd = "sed -n '1p'@'`n1p\`n'@ ./merge-pr.ps1" }
+        @{ cmd = "cat ./merge-pr.ps1 > `$null`"`$(cat <<'EOF'`nf`nEOF`n)`"" }, @{ cmd = "cat ./merge-pr.ps1 > `$null@'`n`n'@" }
+        @{ cmd = "echo @'`nfoo`n'@ ./merge-pr.ps1" }
         @{ cmd = "`$x = 'a.ps1:b'; cat ./merge-pr.ps1 > `$x.md" }
         @{ cmd = "Set-Content x.ps1:y.md 'git push origin x'" }
         @{ cmd = "switch -File x { default { ./merge-pr.ps1 } }" }, @{ cmd = "Get-Content x | Select-Object @{ n = 'a'; e = { ./merge-pr.ps1 } }" }
     ) { (Invoke-Hook -Data (PowerShell $cmd 'auditor')).Decision | Should -Be 'deny' }
+    It 'ne réserve la redirection vers $env:TEMP et $null qu''à PowerShell' {
+        (Invoke-Hook -Data (Bash 'cat ./merge-pr.ps1 > $env:TEMP/x.md' 'auditor')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (PowerShell 'cat ./merge-pr.ps1 > $env:TEMP/x.md' 'auditor')).Decision | Should -Be 'allow'
+        (Invoke-Hook -Data (Bash 'cat ./merge-pr.ps1 > $null' 'auditor')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (Bash 'cat ./merge-pr.ps1 >$null' 'auditor')).Decision | Should -Be 'deny'
+        (Invoke-Hook -Data (PowerShell 'cat ./merge-pr.ps1 > $null' 'auditor')).Decision | Should -Be 'allow'
+    }
     It 'réserve toujours une opération que la commande peut lancer, même citée (<cmd>)' -ForEach @(
         @{ cmd = "bash -c 'git push origin x'" }, @{ cmd = "`$body = 'git push origin x'; iex `$body" }, @{ cmd = "msg='git push origin x'; `$msg" }
         @{ cmd = "cat > x.md <<'EOF'`ngit push origin x`nEOF`nbash x.md" }, @{ cmd = "`$body = 'git push origin x'; [scriptblock]::Create(`$body).Invoke()" }
@@ -849,6 +879,12 @@ Describe 'memory-guard' {
         @{ cmd = "sed -i 's/a/b/' {m}/a.md" }, @{ cmd = 'cd {m} && echo x > a.md' }, @{ cmd = 'if true; then cp a.md {m}/a.md; fi' }
         @{ cmd = 'cp -- -a {m}/b.md' }, @{ cmd = 'cp a.md {m}/b.md -t' }, @{ cmd = 'cp -t{m} notes.md' }, @{ cmd = 'cp -rt{m} notes.md' }
         @{ cmd = 'cp -Stxt notes.md {m}/b.md' }, @{ cmd = 'cp -rStxt notes.md {m}/b.md' }, @{ cmd = 'mv -Stxt notes.md {m}/b.md' }
+        @{ cmd = 'cp -S -t notes.md {m}/b.md' }, @{ cmd = 'cp -bS -t notes.md {m}/b.md' }, @{ cmd = 'cp -t {m} -S -t notes.md' }, @{ cmd = 'cp --suffix -t notes.md {m}/b.md' }
+        @{ cmd = 'cp --su -t notes.md {m}/b.md' }, @{ cmd = 'cp --suf -t notes.md {m}/b.md' }, @{ cmd = 'cp --suff -t notes.md {m}/b.md' }, @{ cmd = 'mv --suff -t notes.md {m}/b.md' }
+        @{ cmd = 'cp --suf=-t notes.md {m}/b.md' }, @{ cmd = 'cp --suffix=-t notes.md {m}/b.md' }
+        @{ cmd = 'cp --target={m} notes.md' }, @{ cmd = 'cp --target-dir={m} notes.md' }, @{ cmd = 'cp --ta={m} notes.md' }, @{ cmd = 'cp --t={m} notes.md' }
+        @{ cmd = 'cp --target {m} notes.md' }, @{ cmd = 'mv --ta {m} notes.md' }
+        @{ cmd = 'mv -S -t notes.md {m}/b.md' }, @{ cmd = 'sed -i -t {m}/a.md' }
     ) { (Test-MemoryCommand $cmd).Reason | Should -Match 'mémoire de Claude Code' }
     It 'refuse une écriture par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = "'x' > {m}/a.md" }, @{ cmd = "Set-Content -Path '{m}/a.md' -Value x" }, @{ cmd = 'Add-Content {m}/a.md x' }, @{ cmd = 'Get-Date | Out-File -Encoding utf8 -FilePath {m}/a.md' }
@@ -866,16 +902,19 @@ Describe 'memory-guard' {
         @{ cmd = "'x' | Tee-Object -f '{m}/a.md'" }, @{ cmd = "([byte[]]@(1)) | Set-Content -a '{m}/a.md'" }
         @{ cmd = "Copy-Item notes.md -Destination:'{m}/b.md'" }, @{ cmd = "Copy-Item notes.md '{m}/b.md' -ErrorAction" }
         @{ cmd = "Copy-Item -- -a '{m}/b.md'" }, @{ cmd = "Copy-Item -[ notes.md '{m}/b.md'" }
+        @{ cmd = 'cp.exe --target-directory={m} notes.md' }, @{ cmd = 'cp.exe --target={m} notes.md' }, @{ cmd = 'cp.exe --suff -t notes.md {m}/b.md' }, @{ cmd = 'mv.exe -t {m} notes.md' }
+        @{ cmd = '"C:/Program Files/Git/usr/bin/cp" --t={m} notes.md' }, @{ cmd = 'cp.exe --suf=-t notes.md {m}/b.md' }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Reason | Should -Match 'mémoire de Claude Code' }
     It 'laisse lire, supprimer et trier par Bash (<cmd>)' -ForEach @(
         @{ cmd = 'cat {m}/a.md' }, @{ cmd = 'ls {m} 2>/dev/null' }, @{ cmd = 'rg regle {m} > resultat.txt' }, @{ cmd = 'cat {m}/a.md > docs/a.md 2>&1' }, @{ cmd = "sed -n '1,5p' {m}/a.md" }
         @{ cmd = 'rm {m}/a.md' }, @{ cmd = 'rm -f {m}/a.md 2>/dev/null' }, @{ cmd = 'mv {m}/a.md docs/a.md' }, @{ cmd = 'cp {m}/a.md .' }, @{ cmd = 'tee docs/a.md < {m}/a.md' }
         @{ cmd = 'echo x > {m}/poste-local.md' }, @{ cmd = 'cp poste-local.md {m}/' }, @{ cmd = "sed -i 's/a/b/' {m}/MEMORY.md" }, @{ cmd = '(cd {m} && ls); echo x > a.md' }
         @{ cmd = "cat > docs/a.md <<'EOF'`necho x > {m}/a.md`nEOF" }, @{ cmd = "echo 'cp a.md {m}/a.md; echo x > {m}/a.md'" }, @{ cmd = "echo 'l'\''ecriture > {m}/a.md'" }, @{ cmd = 'ls # > {m}/a.md' }, @{ cmd = 'echo x > memory/a.md' }, @{ cmd = 'cp -t' }
+        @{ cmd = 'cp -S -t {m}/b.md notes.md' }, @{ cmd = 'cp --su -t {m}/b.md notes.md' }
     ) { (Test-MemoryCommand $cmd).Decision | Should -Be 'allow' }
     It 'laisse lire, supprimer et trier par PowerShell (<cmd>)' -ForEach @(
         @{ cmd = 'Get-Content {m}/a.md > docs/a.md' }, @{ cmd = 'Get-ChildItem {m} 2>$null' }, @{ cmd = 'Remove-Item {m}/a.md -Force' }, @{ cmd = 'Copy-Item {m}/a.md' }, @{ cmd = 'Move-Item {m}/a.md -Destination docs' }
-        @{ cmd = "Set-Content docs/a.md '{m}/a.md'" }, @{ cmd = 'Set-Content {m}/MEMORY.md x' }, @{ cmd = "@'`necho x > {m}/a.md`n'@ | Set-Content docs/a.md" }, @{ cmd = 'Set-Content -Path' }
+        @{ cmd = "Set-Content docs/a.md '{m}/a.md'" }, @{ cmd = 'Set-Content {m}/MEMORY.md x' }, @{ cmd = "@'`necho x > {m}/a.md`n'@ | Set-Content docs/a.md" }, @{ cmd = 'Set-Content -Path' }, @{ cmd = 'cp.exe --su -t {m}/b.md notes.md' }
     ) { (Test-MemoryCommand $cmd 'PowerShell').Decision | Should -Be 'allow' }
     It 'suit le dossier courant du shell' {
         foreach ($case in @{ cmd = 'echo x > a.md'; decision = 'deny' }, @{ cmd = 'cat a.md'; decision = 'allow' }) {
@@ -1487,6 +1526,7 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; label = 'Join-Path'; cmd = "`$file = Join-Path `$dir 'src'`nSet-Content -LiteralPath (Join-Path `$file 'a.cs') -Encoding utf8 -Value @'`nvar k = g.Key;`n'@" }
         @{ tool = 'PowerShell'; label = 'Join-Path avec lecteur'; cmd = "Set-Content -LiteralPath (Join-Path 'C:/app' 'a.cs') -Encoding utf8 -Value @'`nvar k = g.Key;`n'@" }
         @{ tool = 'PowerShell'; label = 'WriteAllText'; cmd = "[IO.File]::WriteAllText('C:/app/a.ps1', @'`n`$h.GetEnumerator() | ForEach-Object { `$_.Key }`n'@)" }
+        @{ tool = 'PowerShell'; label = 'Out-File -Append'; cmd = "Out-File -FilePath 'src/a.cs' -InputObject @'`nvar k = g.Key;`n'@ -Append" }
         @{ tool = 'Bash'; label = 'C#'; cmd = "cat > src/Groups.cs <<'EOF'`nvar k = group.Key;`nvar p = _certificates.Pem;`nEOF" }
         @{ tool = 'Bash'; label = 'C# CRLF'; cmd = "cat > src/Groups.cs <<'EOF'`r`nvar k = group.Key;`r`nEOF" }
         @{ tool = 'Bash'; label = 'deux fichiers'; cmd = "mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'`n<li key={item.key}>{e.key}</li>`nEOF`ncat <<'FIN' >> `"docs/deux mots.md`"`nTrier par entry.Key puis par nom.`nFIN`n" }
@@ -1508,6 +1548,16 @@ Describe 'secret-guard' {
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a-c:/b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -LiteralPath 'src/b.cs' -Value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -Path 'src/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Pa 'src/a.cs' -Pa 'src/b.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Bogus 1 -Bogus 2 -Path 'src/a.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Add-Content -Append -append 'src/a.cs' @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Add-Content -Append 'src/a.cs' @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Append 'src/a.cs' @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Out-File -Append -append 'src/a.cs' @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -InputObject 'x' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Out-File -Path 'src/a.cs' -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Encoding -Path -Value @'`nserver.key`n'@" }
+        @{ tool = 'PowerShell'; cmd = "Set-Content -Path 'src/a.cs' -Value 'x' -value @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText(); Set-Content a.cs @'`nserver.key`n'@" }
         @{ tool = 'PowerShell'; cmd = "[IO.File]::WriteAllText('src/a.ps1:b.cs', @'`nserver.key`n'@)" }
         @{ tool = 'Bash'; cmd = "cat > src/a.ps1:b.cs <<'EOF'`nserver.key`nEOF" }

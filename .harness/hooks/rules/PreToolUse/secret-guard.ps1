@@ -89,10 +89,17 @@ using namespace System.Management.Automation.Language
                             $name = $node.GetCommandName()
                             if ($node.InvocationOperator -ne 'Unknown') { $others++ }
                             elseif ($name -in 'Set-Content', 'Add-Content', 'Out-File') {
-                                $targetParams = @($node.CommandElements | Where-Object { $_ -is [CommandParameterAst] -and $_.ParameterName -in 'Path', 'LiteralPath', 'FilePath' })
-                                $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters
-                                $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
-                                if ($targetParams.Count -le 1 -and $target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }
+                                $allowedParams = if ($name -eq 'Out-File') { 'FilePath', 'LiteralPath', 'InputObject', 'Encoding', 'Force', 'NoNewline', 'Append' }
+                                    else { 'Path', 'LiteralPath', 'Value', 'Encoding', 'Force', 'NoNewline' }
+                                $paramNames = @($node.CommandElements | Where-Object { $_ -is [CommandParameterAst] } | ForEach-Object ParameterName)
+                                $targetParams = @($paramNames | Where-Object { $_ -in 'Path', 'LiteralPath', 'FilePath' })
+                                $allKnown = -not @($paramNames | Where-Object { $_ -notin $allowedParams }).Count
+                                if ($allKnown -and $targetParams.Count -le 1 -and ([Collections.Generic.HashSet[string]]::new([string[]] $paramNames, [StringComparer]::OrdinalIgnoreCase).Count -eq $paramNames.Count)) {
+                                    try { $bound = [StaticParameterBinder]::BindCommand($node, $true).BoundParameters } catch { $bound = @{} }
+                                    $target = @(foreach ($p in 'Path', 'LiteralPath', 'FilePath') { if ($bound.ContainsKey($p)) { $bound[$p].Value } })
+                                    if ($target.Count -eq 1 -and (& $isCodeFile $target[0])) { $writes++ } else { $others++ }
+                                }
+                                else { $others++ }
                             }
                             elseif ($name -notin 'Set-Location', 'cd', 'Join-Path') { $others++ }
                         }
